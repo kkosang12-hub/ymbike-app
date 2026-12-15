@@ -565,7 +565,7 @@
       { k: "upgrade", n: "업그레이드", d: "부품 호환성 검사", icon: "up" },
       { k: "weather", n: "라이딩 날씨", d: "기상청·에어코리아 연동", icon: "cloud" },
       { k: "store", n: "매장 위치", d: "지도 앱으로 길찾기", icon: "pin" },
-      { k: "contact", n: "매장 상담", d: "전화 · 카카오톡", icon: "phone" },
+      { k: "contact", n: "매장 상담", d: "전화 · 문의 문구", icon: "phone" },
       { k: "manual", n: "정비 매뉴얼", d: "11가지 셀프 정비", icon: "book" }
     ];
     let h = "";
@@ -615,12 +615,12 @@
       h += "</div></section>";
     }
 
-    h += '<section class="section"><div class="section-head"><h2>매장 정보</h2><a class="more" href="#/tab/store">설정</a></div>' +
+    h += '<section class="section"><div class="section-head"><h2>매장 정보</h2><a class="more" href="#/f/store">길찾기</a></div>' +
       '<div class="card"><div class="kv"><span class="k">상담 전화</span><span class="v">' + (STORE_CFG.phone ? esc(STORE_CFG.phone) : "설정 대기 중") + "</span></div>" +
       '<div class="kv"><span class="k">매장 주소</span><span class="v">' + (STORE_CFG.address ? esc(STORE_CFG.address) : "설정 대기 중") + "</span></div>" +
-      '<div class="kv"><span class="k">카카오톡 채널</span><span class="v">' + (STORE_CFG.kakaoChannelUrl ? "연결됨" : "설정 대기 중") + "</span></div>" +
-      '<div class="kv"><span class="k">라이딩 날씨 API</span><span class="v">' + (weatherReady() ? "연결됨" : "설정 대기 중") + "</span></div>" +
-      '<div class="tiny muted mt8">config.js 값을 채우면 이 화면이 자동으로 바뀝니다.</div></div></section>';
+      (STORE_CFG.hours ? '<div class="kv"><span class="k">영업시간</span><span class="v">' + esc(STORE_CFG.hours) + "</span></div>" : "") +
+      (STORE_CFG.address ? '<div class="flex wrap gap6 mt12">' + mapButtons() + "</div>" : "") +
+      "</div></section>";
 
     return h;
   }
@@ -629,9 +629,6 @@
     const m = [];
     if (!STORE_CFG.phone) m.push("전화번호");
     if (!STORE_CFG.address) m.push("매장 주소");
-    if (!STORE_CFG.kakaoChannelUrl) m.push("카카오톡 채널");
-    if (!WCFG.kmaServiceKey) m.push("기상청 API 키");
-    if (!WCFG.airKoreaServiceKey) m.push("에어코리아 API 키");
     return m;
   }
 
@@ -661,7 +658,6 @@
   function pageTabStore() {
     const addr = STORE_CFG.address;
     const phone = STORE_CFG.phone;
-    const kakao = STORE_CFG.kakaoChannelUrl;
     let h = '<div class="page-head"><div><h1>매장 · 설정</h1><div class="sub">연결하면 바로 쓰는 정보</div></div></div>';
     h += '<div class="card"><div class="card-title"><span class="dot"></span>매장 안내</div>' +
       '<div class="kv"><span class="k">상담 전화</span><span class="v">' + (phone ? esc(phone) : '<span class="badge neutral">설정 대기 중</span>') + "</span></div>" +
@@ -675,10 +671,10 @@
     h += "</div>";
 
     h += '<div class="card"><div class="card-title"><span class="dot"></span>상담 연결</div>' +
-      '<div class="small muted mt8 mb12">전화·카카오톡으로 바로 연결합니다. 값이 비어 있으면 버튼이 잠깁니다.</div>' +
+      '<div class="small muted mt8 mb12">매장 전화로 바로 연결합니다. 아래 문의 문구를 복사해 문자로 보내시면 상담이 빠릅니다.</div>' +
       '<div class="flex gap10 wrap">' +
       (phone ? '<a class="btn btn-dark" href="tel:' + esc(String(phone).replace(/[^0-9+]/g, "")) + '">' + ic("phone") + esc(phone) + "</a>" : '<button class="btn btn-light" disabled style="opacity:.55">' + ic("phone") + "전화번호 설정 필요</button>") +
-      (kakao ? '<a class="btn btn-lime" href="' + esc(kakao) + '" target="_blank" rel="noopener">' + ic("play") + "카카오톡 상담</a>" : '<button class="btn btn-light" disabled style="opacity:.55">' + ic("play") + "카톡 채널 설정 필요</button>") +
+      (phone ? '<a class="btn btn-lime" href="sms:' + esc(String(phone).replace(/[^0-9+]/g, "")) + '">' + ic("copy") + "문자로 문의</a>" : "") +
       "</div></div>";
 
     h += '<div class="card"><div class="card-title"><span class="dot"></span>앱 · 알림</div>' +
@@ -696,7 +692,6 @@
       settingRow("store.phone", "상담 전화번호", STORE_CFG.phone, '예: "010-1234-5678"') +
       settingRow("store.address", "매장 주소", STORE_CFG.address, "도로명 주소 권장") +
       settingRow("store.lat / store.lng", "위도·경도", (STORE_CFG.lat != null && STORE_CFG.lng != null) ? STORE_CFG.lat + ", " + STORE_CFG.lng : "", "지도 앱 길찾기 정확도") +
-      settingRow("store.kakaoChannelUrl", "카카오톡 채널", STORE_CFG.kakaoChannelUrl, "예: https://pf.kakao.com/_abcd") +
       settingRow("store.hours", "영업시간", STORE_CFG.hours, '예: "평일 10:00~19:00"') +
       settingRow("weather.kmaServiceKey", "기상청 단기예보 키", WCFG.kmaServiceKey ? "입력됨" : "", "data.go.kr 활용신청") +
       settingRow("weather.airKoreaServiceKey", "에어코리아 키", WCFG.airKoreaServiceKey ? "입력됨" : "", "대기질 표시") +
@@ -1172,22 +1167,18 @@
   }
 
   function pageContact() {
-    const phone = STORE_CFG.phone, kakao = STORE_CFG.kakaoChannelUrl;
-    let h = pageHead("매장 상담", "전화 · 카카오톡", "contact");
+    const phone = STORE_CFG.phone;
+    let h = pageHead("매장 상담", "전화 · 문자 · 문의 문구", "contact");
     h += '<div class="card"><div class="card-title"><span class="dot"></span>연결</div>';
     if (phone) {
-      h += '<a class="btn btn-dark btn-block mt12" href="tel:' + esc(String(phone).replace(/[^0-9+]/g, "")) + '">' + ic("phone") + esc(phone) + " 로 전화</a>";
+      h += '<a class="btn btn-dark btn-block mt12" href="tel:' + esc(String(phone).replace(/[^0-9+]/g, "")) + '">' + ic("phone") + esc(phone) + " 로 전화</a>" +
+        '<a class="btn btn-lime btn-block mt8" href="sms:' + esc(String(phone).replace(/[^0-9+]/g, "")) + '">' + ic("copy") + "문자로 문의</a>";
     } else {
       h += '<div class="note mt12">' + ic("phone") + "<div><b>전화번호 설정 대기 중</b><br>config.js의 <b>store.phone</b>을 채우면 전화 버튼이 활성화됩니다.</div></div>";
     }
-    if (kakao) {
-      h += '<a class="btn btn-lime btn-block mt8" href="' + esc(kakao) + '" target="_blank" rel="noopener">' + ic("play") + "카카오톡 채널로 상담</a>";
-    } else {
-      h += '<div class="note mt8">' + ic("play") + "<div><b>카카오톡 채널 설정 대기 중</b><br>config.js의 <b>store.kakaoChannelUrl</b>을 채워주세요.</div></div>";
-    }
     h += "</div>";
 
-    h += '<div class="card mt12"><div class="card-title"><span class="dot"></span>문의 문구 템플릿</div><div class="small muted mt8 mb8">복사해서 카카오톡·문자로 보내면 상담이 빨라집니다.</div>' +
+    h += '<div class="card mt12"><div class="card-title"><span class="dot"></span>문의 문구 템플릿</div><div class="small muted mt8 mb8">복사해서 문자로 보내면 상담이 빨라집니다.</div>' +
       '<div class="sym">' +
       '<div class="s"><b>정비 예약</b><span>안녕하세요. 자전거 정비 문의드립니다. 모델은 ( ), 증상은 ( )입니다. 방문 가능한 시간 알려주시면 맞춰 가겠습니다.</span></div>' +
       '<div class="s"><b>부품 교체</b><span>구동계 ( )단, 브레이크 ( ) 방식입니다. (부품명) 교체 가능 여부와 예상 비용·소요 시간 문의드립니다.</span></div>' +
@@ -1195,7 +1186,7 @@
       "</div>" +
       '<button class="btn btn-light btn-sm mt12" data-act="copy-template">' + ic("copy") + "정비 예약 문구 복사</button></div>";
 
-    h += '<div class="note mt12">' + ic("alert") + "<div>매장 전화번호·카카오톡 채널 주소는 앱에 넣기 전에 실제 운영 정보인지 꼭 확인하세요. 이 앱은 임의의 번호를 만들지 않습니다.</div></div>";
+    h += '<div class="note mt12">' + ic("alert") + "<div>매장 전화번호는 앱에 넣기 전에 실제 운영 정보인지 꼭 확인하세요. 이 앱은 임의의 번호를 만들지 않습니다.</div></div>";
     return h;
   }
 
