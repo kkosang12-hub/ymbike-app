@@ -37,7 +37,7 @@ window.YMBIKE_CONFIG = {
      · 비워 두면 앱에 내장된 재고 스냅샷(507대)으로 그대로 동작합니다.
      · 채우면 앱이 켜질 때 시트의 보유재고·공임표를 받아 교체하고,
        문의·예약을 시트 '앱접수'로 보낼 수 있습니다. */
-  sheetApiUrl: "",
+  sheetApiUrl: "https://script.google.com/macros/s/AKfycbzaNAA1a_LJQ2zs5M56MmvE3Lk0VaxtQEBvepOXpcIOsb1HyPKs8yuA25xkGVJw8HRQOQ/exec",
 
   weather: {
     /* --------------------------------------------------------
