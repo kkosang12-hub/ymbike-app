@@ -385,7 +385,7 @@
   }
 
   /* ---------------- 호환성 ---------------- */
-  const CP = { from: "sh-road11", to: "sh-road11", casSpeeds: 11, casDrive: "Shimano-Road", hub: "hg11", bb: "bsa", spindle: "24", mount: "flat", brake: "hydraulic-flat" };
+  const CP = { from: "sh-road11", to: "sh-road11", casSpeeds: 11, casDrive: "Shimano", hub: "hg11", bb: "bsa", spindle: "24", mount: "flat", brake: "hydraulic-flat" };
 
   function familyPairVerdict(a, b) {
     if (a === b) return { level: "ok", msg: "같은 계열입니다. 시프터와 변속기를 그대로 조합할 수 있습니다." };
@@ -558,7 +558,7 @@
     const tiles = [
       { k: "check", n: "점검 알림", d: "주기 관리 · 휴대폰 알림", icon: "bell" },
       { k: "pressure", n: "공기압 안내", d: "타이어·체중별 PSI 계산", icon: "gauge" },
-      { k: "brands", n: "브랜드 정보", d: "주요 브랜드 24곳 DB", icon: "tag" },
+      { k: "brands", n: "브랜드 정보", d: "주요 브랜드 " + BRANDS.length + "곳 DB", icon: "tag" },
       { k: "groupset", n: "구동계 등급", d: "시마노·스램 등급 사다리", icon: "layers" },
       { k: "compare", n: "자전거 비교", d: "2~3대 나란히 비교", icon: "compare" },
       { k: "recommend", n: "자전거 추천", d: "용도·예산·키로 필터", icon: "route" },
@@ -886,7 +886,7 @@
     if (!list.length) return '<div class="card center-text muted small">검색 결과가 없습니다.</div>';
     let h = '<div class="list">';
     list.forEach((b) => {
-      h += '<div class="card"><div class="flex between center"><div><b style="font-size:15.5px;letter-spacing:-.02em">' + esc(b.ko) + '</b> <span class="tiny muted">' + esc(b.name) + '</span></div><span class="badge ' + (b.tier === "프리미엄" ? "warn" : b.tier === "1군" ? "ok" : "neutral") + '">' + esc(b.tier) + "</span></div>" +
+      h += '<div class="card"><div class="flex between center"><div><b style="font-size:15.5px;letter-spacing:-.02em">' + esc(b.ko) + '</b>' + (b.name.toLowerCase() !== b.ko.toLowerCase() ? ' <span class="tiny muted">' + esc(b.name) + "</span>" : "") + '</div><span class="badge ' + (b.tier === "프리미엄" ? "warn" : b.tier === "1군" ? "ok" : "neutral") + '">' + esc(b.tier) + "</span></div>" +
         '<div class="kv mt8"><span class="k">국가·설립</span><span class="v">' + esc(b.country) + " · " + b.since + "년</span></div>" +
         '<div class="kv"><span class="k">주력</span><span class="v">' + esc(b.specialty) + "</span></div>" +
         '<div class="tools mt8">' + b.models.map((m) => "<span>" + esc(m) + "</span>").join("") + "</div>" +
@@ -927,7 +927,8 @@
     const groups = {};
     list.forEach((g) => { (groups[g.family] = groups[g.family] || []).push(g); });
     let h = "";
-    Object.keys(groups).forEach((fam) => {
+    const ORDER = ["로드", "그래블", "CUES", "MTB"];
+    Object.keys(groups).sort((a, b) => (ORDER.indexOf(a) < 0 ? 99 : ORDER.indexOf(a)) - (ORDER.indexOf(b) < 0 ? 99 : ORDER.indexOf(b))).forEach((fam) => {
       h += '<div class="section" style="margin-top:16px"><div class="section-head"><h2>' + esc(fam) + " · " + groups[fam].length + '개</h2></div><div class="list">';
       groups[fam].forEach((g) => {
         h += '<div class="card card-tight"><div class="flex between center gap10"><div class="grow"><div class="flex center gap6"><span class="badge neutral">' + g.tier + "등급</span>" +
@@ -1021,7 +1022,7 @@
 
     h += '<div class="card mt12"><div class="card-title"><span class="dot"></span>추정 사이즈</div>' +
       '<div class="stat-grid mt12"><div class="stat lime"><div class="k">프레임</div><div class="v" style="font-size:19px">' + esc(fit.size) + '</div><div class="x">키 ' + RC.height + "cm 기준</div></div>" +
-      '<div class="stat"><div class="k">휠</div><div class="v" style="font-size:19px">' + esc(wheel) + '</div><div class="x">' + esc(CAT_LABEL[RC.purpose === "mtb" ? "mtb" : RC.purpose] || "추천") + "</div></div></div>" +
+      '<div class="stat"><div class="k">휠</div><div class="v" style="font-size:19px">' + esc(wheel) + '</div><div class="x">' + esc({ commute: "출퇴근 기준", road: "로드 기준", mtb: "MTB 기준", life: "생활 기준", gravel: "그래블 기준" }[RC.purpose] || "추천") + "</div></div></div>" +
       '<div class="tiny muted mt8">' + esc(fit.note) + " · 최종 사이즈는 매장 피팅에서 확인하세요.</div></div>";
 
     h += '<div class="section"><div class="section-head"><h2>추천 모델</h2><span class="more">' + list.length + "개</span></div>";
@@ -1275,6 +1276,7 @@
     view.scrollTop = 0;
     window.scrollTo(0, 0);
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.getAttribute("data-tab") === tabKey));
+    try { bindCommon(); } catch (e) { console.error(e); }
     if (bindFn) { try { bindFn(); } catch (e) { console.error(e); } }
     document.title = (parts[0] === "f" ? (FEATURE_TITLES[parts[1]] || "YMBike") + " · YMBike" : "YMBike — 자전거 종합 관리 & 가이드");
     if (parts[1] === "weather") { const box = $("#weatherLive"); if (box) loadWeather(); }
