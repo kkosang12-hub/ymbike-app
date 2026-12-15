@@ -347,6 +347,12 @@
   const LIVE = { tried: false, ok: false };
 
   function wonText(p) { return p ? p.toLocaleString("ko-KR") + "원" : "매장 문의"; }
+  function nameClean(brand, name) {
+    const n = String(name || "");
+    if (!brand) return n;
+    if (n.indexOf(brand) === 0) return n.slice(brand.length).trim() || n;
+    return n;
+  }
   function phoneDigits() { return String(STORE_CFG.phone || "").replace(/[^0-9+]/g, ""); }
   function inqHref(model) { return "#/f/inquiry" + (model ? "?m=" + encodeURIComponent(model) : ""); }
   function smsHref(body) {
@@ -433,7 +439,7 @@
     let h = '<div class="card">';
     h += '<div class="flex between center gap8"><div style="min-width:0">' +
       '<span class="brandline">' + esc(it.brand || "브랜드 미기재") + (it.year ? " · " + esc(it.year) : "") + "</span>" +
-      '<b style="font-size:15px;display:block;line-height:1.3">' + esc(it.name) + "</b></div>" + badge + "</div>";
+      '<b style="font-size:15px;display:block;line-height:1.3">' + esc(nameClean(it.brand, it.name)) + "</b></div>" + badge + "</div>";
     const meta = [it.cat, it.color, it.size ? it.size + " 사이즈" : ""].filter(Boolean).join(" · ");
     if (meta) h += '<div class="tiny muted mt4">' + esc(meta) + "</div>";
     h += '<div class="stock-price mt8">' + wonText(it.price) + "</div>";
@@ -539,7 +545,7 @@
     }).slice(0, 60);
     if (!list.length) return '<div class="tiny muted">검색 결과가 없습니다.</div>';
     return list.map((e) => '<div class="item clickable" data-i="' + e.i + '"><div class="main"><strong>' +
-      esc((e.it.brand ? e.it.brand + " " : "") + e.it.name) + "</strong><span>" +
+      esc((e.it.brand ? e.it.brand + " " : "") + nameClean(e.it.brand, e.it.name)) + "</strong><span>" +
       esc([e.it.cat, e.it.color, e.it.size, wonText(e.it.price)].filter(Boolean).join(" · ")) + "</span></div>" +
       '<span class="badge neutral">' + esc(e.it.status) + "</span></div>").join("");
   }
@@ -1429,7 +1435,7 @@
     if (!matches.length) {
       h += '<div class="note">' + ic("alert") + "<div>조건에 맞는 매장 재고가 없습니다. 예산이나 용도를 바꾸거나 매장으로 문의해 주세요.</div></div>";
     } else {
-      h += '<div class="tiny muted mb8">지금 매장에 있는 ' + matches.length + "대 중 " + Math.min(4, matches.length) + "대입니다. 사이즈는 키 기준으로 걸렀습니다.</div>";
+      h += '<div class="tiny muted mb8">조건에 맞는 매장 재고 ' + matches.length + "대 중 " + Math.min(4, matches.length) + "대를 보여드립니다. 키 기준으로 사이즈를 걸렀습니다.</div>";
       h += '<div class="list">' + matches.slice(0, 4).map((e) => stockCardHTML(e, "유명바이크 보유")).join("") + "</div>";
     }
     h += "</div>";
@@ -1445,8 +1451,8 @@
     };
     const cats = map[RC.purpose] || ["하이브리드"];
     const b = RC.budget;
-    const lo = b >= 300 ? 3000000 : b >= 200 ? 2000000 : b >= 100 ? 1000000 : b >= 50 ? 500000 : 0;
-    const hi = b >= 300 ? 999999999 : b >= 200 ? 3000000 : b >= 100 ? 2000000 : b >= 50 ? 1000000 : 500000;
+    const lo = b >= 9999 ? 3000000 : b >= 300 ? 2000000 : b >= 200 ? 1000000 : b >= 100 ? 500000 : 0;
+    const hi = b >= 9999 ? 999999999 : b >= 300 ? 3000000 : b >= 200 ? 2000000 : b >= 100 ? 1000000 : 500000;
     const list = INV.map((it, i) => ({ it: it, i: i })).filter((e) => {
       const it = e.it;
       if (cats.indexOf(it.cat) < 0) return false;
