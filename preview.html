@@ -54,10 +54,12 @@
           try {
             if (SCROLL_TO) {
               var el = d.getElementById(SCROLL_TO);
-              if (el) {
-                var y = el.getBoundingClientRect().top + (w.scrollY || 0) - 56;
-                w.scrollTo(0, y);
-              } else { status.textContent = "대상 없음: " + SCROLL_TO; status.className = "bad"; return; }
+              if (!el) { status.textContent = "대상 없음: " + SCROLL_TO; status.className = "bad"; return; }
+              [300, 1200, 2400, 3600].forEach(function(delay){
+                setTimeout(function(){
+                  try { w.scrollTo(0, el.getBoundingClientRect().top + (w.scrollY || 0) - 56); } catch (e) {}
+                }, delay);
+              });
             }
           } catch (e) { report("스크롤 실패"); }
           status.textContent = errs.length ? ("오류 " + errs.length + "건: " + errs[0]) : "오류 0건 · " + (HASH + (FILTER ? " · 예산 " + FILTER : ""));
