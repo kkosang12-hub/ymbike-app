@@ -934,77 +934,122 @@
     return "위험";
   }
 
+  /* ---------------- 전체 메뉴 드로어 ---------------- */
+  function drawerGroups() {
+    const c = dueCount();
+    const checkCnt = c.over ? c.over + " 지남" : c.soon ? c.soon + " 곧" : "";
+    return [
+      { t: "매장 안내 & 구매", items: [
+        { href: "#/f/stock", icon: "bike", t: "매장 보유 재고", s: "가격·사이즈 · 바로 문의", cnt: INV.length + "대" },
+        { href: "#/f/recommend", icon: "route", t: "조건별 자전거 추천", s: "용도·예산·키로 후보" },
+        { href: "#/f/compare", icon: "compare", t: "자전거 스펙 비교", s: "최대 3대 나란히" },
+        { href: "#/f/store", icon: "pin", t: "매장 위치 · 영업시간", s: STORE_CFG.hours || "지도 앱으로 길찾기" },
+        { href: "#/tab/store", icon: "wallet", t: "정비 공임표 · 상담 문의", s: "공임 확인 · 전화·문자" }
+      ] },
+      { t: "내 자전거 관리", items: [
+        { href: "#/f/check", icon: "bell", t: "점검 주기 · 휴대폰 알림", s: "항목 " + c.total + "개 · 내 기기 알림", cnt: checkCnt },
+        { href: "#/f/pressure", icon: "gauge", t: "타이어 공기압 계산", s: "폭·총중량·노면으로 PSI" },
+        { href: "#/f/manual", icon: "book", t: "정비 매뉴얼 · 출고 체크리스트", s: "셀프 정비 " + MANUAL.length + "가지 · 토크" }
+      ] },
+      { t: "라이딩 백과", items: [
+        { href: "#/f/upgrade", icon: "up", t: "업그레이드 호환성 검사", s: "구동계·BB·프리허브" },
+        { href: "#/f/groupset", icon: "layers", t: "구동계 등급표", s: "시마노 · 스램 등급" },
+        { href: "#/f/brands", icon: "tag", t: "브랜드 정보", s: "국가·등급·대표 모델", cnt: BRANDS.length + "개" },
+        { href: "#/f/weather", icon: "cloud", t: "라이딩 날씨 · 복장 가이드", s: "기상청 · 에어코리아" }
+      ] }
+    ];
+  }
+  function renderDrawer() {
+    const nav = $("#drawerNav");
+    if (!nav) return;
+    nav.innerHTML = drawerGroups().map((g) =>
+      '<div class="drawer-group"><h2>' + esc(g.t) + "</h2>" +
+      g.items.map((it) =>
+        '<a class="drawer-item" href="' + it.href + '"><span class="di">' + ic(it.icon) + "</span>" +
+        '<span class="dt"><strong>' + esc(it.t) + "</strong><small>" + esc(it.s) + "</small></span>" +
+        (it.cnt ? '<span class="cnt">' + esc(it.cnt) + "</span>" : "") + "</a>").join("") +
+      "</div>").join("");
+  }
+  const drawerEl = $("#drawer");
+  function openDrawer() {
+    if (!drawerEl) return;
+    renderDrawer();
+    drawerEl.classList.add("open");
+    drawerEl.setAttribute("aria-hidden", "false");
+    document.body.classList.add("drawer-open");
+    const btn = $("#menuBtn");
+    if (btn) btn.setAttribute("aria-expanded", "true");
+    const x = drawerEl.querySelector(".drawer-close");
+    if (x) setTimeout(() => { try { x.focus(); } catch (e) {} }, 140);
+  }
+  function closeDrawer() {
+    if (!drawerEl || !drawerEl.classList.contains("open")) return;
+    drawerEl.classList.remove("open");
+    drawerEl.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("drawer-open");
+    const btn = $("#menuBtn");
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }
+  const menuBtnEl = $("#menuBtn");
+  if (menuBtnEl) menuBtnEl.addEventListener("click", openDrawer);
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-drawer-close]")) { closeDrawer(); return; }
+    if (!drawerEl || !drawerEl.classList.contains("open")) return;
+    if (e.target.closest(".drawer-item") || e.target.closest("[data-act=\"install\"]")) closeDrawer();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" || e.key === "Esc") closeDrawer();
+  });
+
   /* ---------------- 화면: 홈 ---------------- */
+  function dueBadge(c) {
+    if (c.over) return '<span class="badge no">' + c.over + "개 지남</span>";
+    if (c.soon) return '<span class="badge warn">' + c.soon + "개 곧</span>";
+    if (!c.total) return '<span class="badge neutral">0개</span>';
+    return '<span class="badge ok">정상</span>';
+  }
   function pageHome() {
     const c = dueCount();
-    const missing = configMissing();
-    const tiles = [
-      { k: "check", n: "점검 알림", d: "주기 관리 · 휴대폰 알림", icon: "bell" },
-      { k: "pressure", n: "공기압 안내", d: "타이어·체중별 PSI 계산", icon: "gauge" },
-      { k: "brands", n: "브랜드 정보", d: "주요 브랜드 " + BRANDS.length + "곳 DB", icon: "tag" },
-      { k: "groupset", n: "구동계 등급", d: "시마노·스램 등급 사다리", icon: "layers" },
-      { k: "compare", n: "자전거 비교", d: "2~3대 나란히 비교", icon: "compare" },
-      { k: "recommend", n: "자전거 추천", d: "용도·예산·키로 필터", icon: "route" },
-      { k: "upgrade", n: "업그레이드", d: "부품 호환성 검사", icon: "up" },
-      { k: "weather", n: "라이딩 날씨", d: "기상청·에어코리아 연동", icon: "cloud" },
-      { k: "store", n: "매장 위치", d: "지도 앱으로 길찾기", icon: "pin" },
-      { k: "stock", n: "매장 재고", d: "보유 " + INV.length + "대 · 가격·사이즈", icon: "bike" },
-      { k: "contact", n: "매장 상담", d: "전화 · 문의 문구", icon: "phone" },
-      { k: "manual", n: "정비 매뉴얼", d: "11가지 셀프 정비", icon: "book" }
-    ];
+    const phone = STORE_CFG.phone ? String(STORE_CFG.phone).replace(/[^0-9+]/g, "") : "";
     let h = "";
-    h += '<section class="hero">' +
-      '<div class="eyebrow">YMBike Workshop</div>' +
-      '<h1>자전거 관리,<br>한 화면에서 끝.</h1>' +
-      '<p>점검 주기부터 공기압·부품 호환성, 정비 매뉴얼까지. 매장에서 쓰는 기준 그대로 담았습니다.</p>' +
-      '<div class="hero-actions">' +
-        '<a class="btn btn-lime" href="#/f/pressure">' + ic("gauge") + '공기압 계산</a>' +
-        '<a class="btn btn-ghost" href="#/f/check">' + ic("bell") + '내 점검 현황</a>' +
-      '</div>' +
+
+    // 1) 컴팩트 히어로 — 매장명 + 한 줄 소개 + 재고 검색 + 대표 동선 2개
+    h += '<section class="hero hero-home">' +
+      '<div class="eyebrow">' + esc(STORE_CFG.name || "유명바이크") + " · 광주 수완</div>" +
+      '<h1>매장 재고 ' + INV.length + '대,<br>바로 찾고 바로 점검</h1>' +
+      '<p>보유 재고 · 맞춤 추천 · 공기압 · 점검 알림</p>' +
+      '<form class="hero-search" id="homeSearch" role="search">' + ic("search") +
+        '<input id="homeSearchInput" type="search" placeholder="브랜드·모델·색상 검색" aria-label="매장 보유 재고 검색" autocomplete="off">' +
+        '<button type="submit" aria-label="재고 검색">' + ic("back") + "</button>" +
+      "</form>" +
+      '<div class="hero-links">' +
+        '<a href="#/f/stock">보유 재고 보기' + ic("back") + "</a>" +
+        '<a href="#/f/recommend">내게 맞는 자전거 찾기' + ic("back") + "</a>" +
+      "</div>" +
     "</section>";
 
-    h += '<div class="grid-3 mt12">' +
-      '<div class="card card-tight"><div class="tiny muted">점검 항목</div><div class="tnum" style="font-size:21px;font-weight:850">' + c.total + "개</div></div>" +
-      '<div class="card card-tight"><div class="tiny muted">곧 도래</div><div class="tnum" style="font-size:21px;font-weight:850">' + c.soon + "개</div></div>" +
-      '<div class="card card-tight"><div class="tiny muted">기한 지남</div><div class="tnum" style="font-size:21px;font-weight:850;color:' + (c.over ? "var(--danger)" : "inherit") + '">' + c.over + "개</div></div>" +
-    "</div>";
+    // 2) 고객이 매일 쓰는 4개 카드 (2×2)
+    const quick = [
+      { href: "#/f/stock", icon: "bike", t: "매장 재고", s: "보유 " + INV.length + "대 · 가격·사이즈" },
+      { href: "#/f/recommend", icon: "route", t: "맞춤 추천", s: "용도·예산·키로 찾기" },
+      { href: "#/f/pressure", icon: "gauge", t: "공기압 계산", s: "타이어 폭·체중별 PSI" },
+      { href: "#/f/check", icon: "bell", t: "내 점검 알림", s: "주기 관리 · 휴대폰 알림", badge: dueBadge(c) }
+    ];
+    h += '<div class="quick-grid">' + quick.map((q) =>
+      '<a class="quick" href="' + q.href + '"><span class="qi">' + ic(q.icon) + "</span>" +
+      '<span><strong>' + esc(q.t) + "</strong><small>" + esc(q.s) + "</small></span>" +
+      (q.badge ? '<span class="qb">' + q.badge + "</span>" : "") + "</a>").join("") + "</div>";
 
-    if (missing.length) {
-      h += '<a class="note mt12" href="#/tab/store" style="text-decoration:none">' + ic("gear") +
-        "<div><b>아직 채우지 않은 정보가 있습니다.</b><br>매장 " + esc(missing.slice(0, 3).join(" · ")) +
-        (missing.length > 3 ? " 외 " + (missing.length - 3) + "개" : "") + " — 설정에서 채우면 앱이 바로 살아납니다.</div></a>";
-    }
-
-    h += '<section class="section"><div class="section-head"><h2>빠른 실행</h2><span class="more">' + tiles.length + '가지 기능</span></div><div class="grid-2">';
-    tiles.forEach((t, i) => {
-      h += '<a class="tile" href="#/f/' + t.k + '"><span class="num">' + pad(i + 1) + '</span><span class="ico">' + ic(t.icon) + "</span><strong>" + t.n + "</strong><span>" + t.d + "</span></a>";
-    });
-    h += "</div></section>";
-
-    // 다가오는 점검
-    const odo = getOdo();
-    const list = loadChecks().map((it) => ({ it: it, st: checkState(it, odo) }))
-      .sort((a, b) => {
-        const av = a.st.over ? -9999 + (a.st.dday || -a.st.rem / 20) : (a.st.dday != null ? a.st.dday : 999);
-        const bv = b.st.over ? -9999 + (b.st.dday || -b.st.rem / 20) : (b.st.dday != null ? b.st.dday : 999);
-        return av - bv;
-      }).slice(0, 3);
-    if (list.length) {
-      h += '<section class="section"><div class="section-head"><h2>내 자전거 점검</h2><a class="more" href="#/f/check">전체 보기</a></div><div class="list">';
-      list.forEach((x) => {
-        h += '<div class="item"><div class="main"><strong>' + esc(x.it.name) + "</strong><span>" +
-          (x.it.type === "km" ? "주행 " + x.it.interval + "km 주기" : x.it.interval + "일 주기") + " · " + esc(x.st.label) + "</span></div>" +
-          "<div class='right'>" + checkBadge(x.st) + "</div></div>";
-      });
-      h += "</div></section>";
-    }
-
-    h += '<section class="section"><div class="section-head"><h2>매장 정보</h2><a class="more" href="#/f/store">길찾기</a></div>' +
-      '<div class="card"><div class="kv"><span class="k">상담 전화</span><span class="v">' + (STORE_CFG.phone ? esc(STORE_CFG.phone) : "설정 대기 중") + "</span></div>" +
-      '<div class="kv"><span class="k">매장 주소</span><span class="v">' + (STORE_CFG.address ? esc(STORE_CFG.address) : "설정 대기 중") + "</span></div>" +
-      (STORE_CFG.hours ? '<div class="kv"><span class="k">영업시간</span><span class="v">' + esc(STORE_CFG.hours) + "</span></div>" : "") +
-      (STORE_CFG.address ? '<div class="flex wrap gap6 mt12">' + mapButtons() + "</div>" : "") +
-      "</div></section>";
+    // 3) 매장 푸터 카드 — 영업시간 + 전화·문자·길찾기
+    h += '<section class="section" style="margin-top:18px"><div class="card store-card">' +
+      '<div class="store-line"><div class="store-name">' + esc(STORE_CFG.name || "유명바이크") + "</div>" +
+      '<div class="store-hours">' + esc(STORE_CFG.hours || "영업시간은 매장으로 문의") + "</div></div>" +
+      '<div class="store-acts">' +
+        '<a class="btn btn-dark btn-sm" href="' + (phone ? "tel:" + esc(phone) : "#/f/contact") + '">' + ic("phone") + "전화</a>" +
+        '<a class="btn btn-light btn-sm" href="' + (phone ? "sms:" + esc(phone) : "#/f/contact") + '">' + ic("copy") + "문자 문의</a>" +
+        '<a class="btn btn-light btn-sm" href="#/f/store">' + ic("pin") + "길찾기</a>" +
+      "</div>" +
+    "</div></section>";
 
     return h;
   }
@@ -1029,6 +1074,28 @@
       '<div class="section"><div class="section-head"><h2>업그레이드 우선순위</h2></div>' +
       UPGRADE_GUIDE.map((u) => '<div class="card card-tight"><div class="flex between center"><div><b style="font-size:14px">' + u.step + ". " + esc(u.item) + '</b><div class="tiny muted mt4">' + esc(u.note) + '</div></div><div class="right" style="text-align:right;flex:none"><div class="badge neutral">' + esc(u.cost) + '</div><div class="tiny mt4" style="color:var(--lime-dark);font-weight:800">' + esc(u.gain) + "</div></div></div></div>").join("") +
       "</div>";
+  }
+  function pageTabTools() {
+    return '<div class="page-head"><div><h1>도구</h1><div class="sub">계산 · 정비 · 자료실</div></div></div>' +
+      '<div class="section" style="margin-top:0"><div class="section-head"><h2>계산 · 비교</h2></div><div class="list">' +
+      featureRow("pressure", "gauge", "공기압 계산", "타이어 폭·체중·노면으로 앞/뒤 PSI") +
+      featureRow("compare", "compare", "자전거 비교", "최대 3대 + 내 자전거까지 나란히") +
+      featureRow("recommend", "route", "자전거 추천", "용도·예산·키로 후보와 프레임 사이즈") +
+      "</div></div>" +
+      '<div class="section"><div class="section-head"><h2>정비 · 관리</h2></div><div class="list">' +
+      featureRow("check", "bell", "점검 주기 · 알림", "항목별 주기 관리 · 휴대폰 알림 · .ics") +
+      featureRow("upgrade", "up", "업그레이드 호환성", "구동계·프리허브·BB·브레이크 호환") +
+      featureRow("manual", "book", "정비 매뉴얼", "셀프 정비 " + MANUAL.length + "가지 + 토크 표") +
+      "</div></div>" +
+      '<div class="section"><div class="section-head"><h2>자료실</h2></div><div class="list">' +
+      featureRow("groupset", "layers", "구동계 등급", GROUPSETS.length + "개 라인 · 단수·구동 방식·등급") +
+      featureRow("brands", "tag", "브랜드 정보", BRANDS.length + "개 브랜드 · 국가·등급·대표 모델") +
+      featureRow("weather", "cloud", "라이딩 날씨", "기상청·에어코리아 연동") +
+      "</div></div>" +
+      '<details class="acc mt12"><summary><span class="idx">' + ic("up") + '</span><span class="t"><strong>업그레이드 우선순위</strong><span>비용 대비 체감 순서</span></span><span class="chev">' + ic("back") + "</span></summary>" +
+      '<div class="acc-body"><div class="mt12">' +
+      UPGRADE_GUIDE.map((u) => '<div class="card card-tight mb8"><div class="flex between center gap10"><div style="min-width:0"><b style="font-size:13.5px">' + u.step + ". " + esc(u.item) + '</b><div class="tiny muted mt4">' + esc(u.note) + '</div></div><div style="text-align:right;flex:none"><div class="badge neutral">' + esc(u.cost) + '</div><div class="tiny mt4" style="color:var(--lime-dark);font-weight:800">' + esc(u.gain) + "</div></div></div></div>").join("") +
+      "</div></div></details>";
   }
   function pageTabDb() {
     return '<div class="page-head"><div><h1>DB · 매뉴얼</h1><div class="sub">자체 구축한 기준 데이터</div></div></div>' +
@@ -1665,7 +1732,7 @@
     contact: { render: pageContact, bind: bindCommon },
     manual: { render: pageManual, bind: bindManual }
   };
-  const TABS = { calc: pageTabCalc, db: pageTabDb, store: pageTabStore };
+  const TABS = { tools: pageTabTools, calc: pageTabCalc, db: pageTabDb, store: pageTabStore };
 
   function render() {
     const raw = location.hash.replace(/^#\/?/, "");
@@ -1685,10 +1752,11 @@
       const f = FEATURES[fkey];
       html = f.render();
       bindFn = f.bind;
-      tabKey = { check: "store", pressure: "calc", brands: "db", groupset: "db", compare: "calc", recommend: "calc", stock: "calc", upgrade: "calc", weather: "store", store: "store", contact: "store", inquiry: "store", manual: "db" }[fkey] || "home";
+      tabKey = { pressure: "tools", brands: "tools", groupset: "tools", compare: "tools", recommend: "tools", upgrade: "tools", manual: "tools", weather: "tools", stock: "stock", store: "store", contact: "store", inquiry: "store", check: "" }[fkey];
+      if (tabKey == null) tabKey = "home";
     } else if (parts[0] === "tab" && TABS[parts[1]]) {
       html = TABS[parts[1]]();
-      tabKey = parts[1];
+      tabKey = parts[1] === "store" ? "store" : "tools";
       bindFn = bindTab;
     } else {
       html = pageHome();
@@ -1699,6 +1767,8 @@
     view.innerHTML = html;
     view.scrollTop = 0;
     window.scrollTo(0, 0);
+    closeDrawer();
+    renderDrawer();
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.getAttribute("data-tab") === tabKey));
     try { bindCommon(); } catch (e) { console.error(e); }
     if (bindFn) { try { bindFn(); } catch (e) { console.error(e); } }
@@ -1709,6 +1779,19 @@
 
   /* ---------------- 이벤트 바인딩 ---------------- */
   function bindCommon() {
+    const hs = $("#homeSearch");
+    if (hs && !hs._bound) {
+      hs._bound = true;
+      hs.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const input = $("#homeSearchInput");
+        ST.q = (input ? String(input.value || "") : "").trim();
+        ST.cat = "전체";
+        ST.limit = STOCK_STEP;
+        if (location.hash === "#/f/stock") render();
+        else location.hash = "#/f/stock";
+      });
+    }
     document.querySelectorAll("[data-act]").forEach((el) => {
       if (el._bound) return;
       el._bound = true;
