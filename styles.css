@@ -588,6 +588,7 @@ body.drawer-open{overflow:hidden}
 .chk-line{display:flex;align-items:flex-start;gap:9px;font-size:12.5px;line-height:1.5;color:var(--ink-2);cursor:pointer}
 .chk-line input{width:17px;height:17px;flex:none;margin:2px 0 0;accent-color:#84cc16}
 .chk-line .req{color:var(--danger);font-weight:850}
+.field > label.chk-line{justify-content:flex-start;font-size:12.5px;font-weight:600;color:var(--ink-2);margin-bottom:0}
 
 /* 타기 전 10초 체크 */
 .guide-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
