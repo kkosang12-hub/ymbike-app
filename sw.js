@@ -1,5 +1,5 @@
 /* YMBike 서비스 워커 — 오프라인에서도 앱이 열립니다. */
-const CACHE = 'ymbike-v1';
+const CACHE = 'ymbike-v2';
 const ASSETS = [
   './',
   './index.html',
