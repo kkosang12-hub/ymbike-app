@@ -1017,7 +1017,7 @@
       [["commute", "출퇴근"], ["road", "로드·운동"], ["mtb", "MTB"], ["life", "생활·입문"], ["gravel", "그래블"]].map((x) => '<button class="chip' + (RC.purpose === x[0] ? " active" : "") + '" data-p="' + x[0] + '">' + x[1] + "</button>").join("") + "</div></div>" +
       '<div class="field"><span class="field-label">예산</span><div class="chips" id="rcBudget">' +
       [[50, "50만 이하"], [100, "50~100만"], [200, "100~200만"], [300, "200~300만"], [9999, "300만 이상"]].map((x) => '<button class="chip' + (RC.budget === x[0] ? " active" : "") + '" data-b="' + x[0] + '">' + x[1] + "</button>").join("") + "</div></div>" +
-      '<div class="field" style="margin-bottom:0"><span class="field-label">키<span class="val" id="hVal">' + RC.height + "cm</span></span><input id="rcHeight" type="range" min="150" max="200" value="' + RC.height + '"></div></div>';
+      '<div class="field" style="margin-bottom:0"><span class="field-label">키<span class="val" id="hVal">' + RC.height + 'cm</span></span><input id="rcHeight" type="range" min="150" max="200" value="' + RC.height + '"></div></div>';
 
     h += '<div class="card mt12"><div class="card-title"><span class="dot"></span>추정 사이즈</div>' +
       '<div class="stat-grid mt12"><div class="stat lime"><div class="k">프레임</div><div class="v" style="font-size:19px">' + esc(fit.size) + '</div><div class="x">키 ' + RC.height + "cm 기준</div></div>" +
@@ -1130,7 +1130,7 @@
         '<div class="note info mt12">' + ic("gear") + "<div>data.go.kr에서 <b>기상청_단기예보 조회서비스</b>를 활용신청(무료)하고, 발급된 인증키를 config.js의 <b>weather.kmaServiceKey</b>에 넣으면 됩니다. 상업적 이용도 허용되는 공공데이터라 ₩0로 운영할 수 있습니다.</div></div>" +
         "</div>";
     } else {
-      h += '<div class="card"><div class="flex between center mb12"><div class="card-title" style="margin:0"><span class="dot"></span>오늘의 라이딩 날씨</div><button class="btn btn-light btn-sm" data-act="wx-refresh">' + ic("cloud") + "새로고침</button></div><div id="weatherLive"></div></div>";
+      h += '<div class="card"><div class="flex between center mb12"><div class="card-title" style="margin:0"><span class="dot"></span>오늘의 라이딩 날씨</div><button class="btn btn-light btn-sm" data-act="wx-refresh">' + ic("cloud") + '새로고침</button></div><div id="weatherLive"></div></div>';
     }
 
     h += '<div class="section"><div class="section-head"><h2>기온별 복장</h2></div><div class="card"><div class="table-wrap" style="border:0"><table class="cmp" style="min-width:0"><thead><tr><th>기온</th><th>복장</th><th>수분</th></tr></thead><tbody>' +
