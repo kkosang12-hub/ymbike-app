@@ -799,6 +799,14 @@
      재고마다 '왜 맞는지'를 계산해 보여줍니다.
      ============================================================ */
   const RC = { purpose: "commute", height: 173, budget: "all", brake: "all", frame: "all", hold: true };
+  let finderSeeded = false;
+  function seedFinderFromProfile() {
+    if (finderSeeded) return;
+    finderSeeded = true;
+    const p = loadProfile();
+    if (!p || !p.purpose) return;
+    if (FIND_PURPOSES.some(function (x) { return x.id === p.purpose; })) RC.purpose = p.purpose;
+  }
 
   const FIND_PURPOSES = [
     { id: "commute", label: "출퇴근·마실", cats: ["하이브리드", "여성용", "접이식", "픽시", "기타"], fit: "hybrid", hint: "생활 주행 · 편안한 자세" },
@@ -849,7 +857,8 @@
     if (!hr) return { level: "unknown" };
     const tol = hr.tol || 0;
     if (h >= hr.lo && h <= hr.hi) return { level: "exact", lo: hr.lo, hi: hr.hi };
-    const d = h < hr.lo - tol ? hr.lo - tol - h : h - (hr.hi + tol);
+    const lo2 = hr.lo - tol, hi2 = hr.hi + tol;
+    const d = h < lo2 ? lo2 - h : h > hi2 ? h - hi2 : 0;
     if (d <= 3) return { level: "near", lo: hr.lo, hi: hr.hi, d: d };
     return { level: "off", lo: hr.lo, hi: hr.hi, d: d };
   }
@@ -938,7 +947,7 @@
 
       if (brakeF.id !== "all") {
         if (bk && brakeF.test(bk)) { score += 8; reasons.push(BRAKE_LABEL[bk]); }
-      } else if (bk) reasons.push(BRAKE_LABEL[bk]);
+      } else if (bk && bk !== "other") reasons.push(BRAKE_LABEL[bk]);
 
       if (frameF.id !== "all") {
         if (fk === frameF.key) { score += 8; reasons.push(FRAME_LABEL[fk]); }
@@ -1764,6 +1773,7 @@
 
   /* ---------------- 화면: 내게 맞는 자전거 찾기 ---------------- */
   function pageRecommend() {
+    seedFinderFromProfile();
     const purpose = findPurpose();
     const advice = sizeAdvice(RC.height, purpose.fit);
     const budget = FIND_BUDGETS.filter((x) => x.id === RC.budget)[0] || FIND_BUDGETS[0];
