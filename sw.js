@@ -44,6 +44,20 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
+  // config.js 는 설정 파일이라 항상 네트워크 우선 (수정 즉시 반영)
+  if (/\/config\.js$/.test(url.pathname)) {
+    e.respondWith(
+      fetch(req).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+        }
+        return res;
+      }).catch(() => caches.match(req))
+    );
+    return;
+  }
+
   e.respondWith(
     caches.match(req).then((hit) => {
       if (hit) {
