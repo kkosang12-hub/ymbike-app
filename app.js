@@ -570,11 +570,11 @@
     h += '<div class="mt12">' +
       (SHOP_API
         ? '<button class="btn btn-lime btn-block" type="button" data-act="inq-send">' + ic("check") + "문의 접수하기</button>"
-        : '<div class="note">' + ic("alert") + "<div>앱 접수는 <b>시트 연동 후</b> 사용할 수 있습니다. 지금은 아래 문자·전화로 보내주세요.</div></div>") +
+        : '<div class="note">' + ic("alert") + "<div>앱 접수는 준비 중입니다. 지금은 아래 문자·전화로 보내주세요.</div></div>") +
       (phoneDigits() ? '<button class="btn btn-light btn-block mt8" type="button" data-act="inq-sms">' + ic("copy") + "적은 내용을 문자로 보내기</button>" : "") +
       (phoneDigits() ? '<a class="btn btn-dark btn-block mt8" href="tel:' + esc(phoneDigits()) + '">' + ic("phone") + esc(STORE_CFG.phone) + " 전화</a>" : "") +
       "</div>";
-    h += '<div class="note info mt12">' + ic("shield") + "<div>남긴 내용은 매장 시트(앱접수)에만 쌓이고 앱 화면에는 공개되지 않습니다.</div></div>";
+    h += '<div class="note info mt12">' + ic("shield") + "<div>남긴 내용은 매장에서만 확인하고, 앱 화면에는 공개되지 않습니다.</div></div>";
     return h;
   }
   function bindInquiry() {
@@ -595,7 +595,7 @@
     };
     if (!payload["고객명"] || !payload["연락처"]) { toast("이름과 연락처를 적어주세요."); return; }
     if (!payload["내용"] && !payload["선택모델_항목"]) { toast("문의 내용을 한 줄이라도 적어주세요."); return; }
-    if (!SHOP_API) { toast("시트 연동 후 사용할 수 있습니다. 문자로 문의해 주세요."); return; }
+    if (!SHOP_API) { toast("앱 접수는 준비 중입니다. 문자로 문의해 주세요."); return; }
     const btn = document.querySelector('[data-act="inq-send"]');
     if (btn) { btn.disabled = true; btn.style.opacity = ".6"; }
     fetch(SHOP_API, {
@@ -1362,7 +1362,7 @@
       "</div>";
 
     h += '<div class="card"><div class="card-title"><span class="dot"></span>안내</div>' +
-      '<div class="small muted mt8">· ' + (SHOP_API ? "재고·공임은 매장 시트와 연결되어 있어 수정하면 앱에 바로 반영되고, 남긴 문의는 매장 시트로 접수됩니다." : "이 앱은 서버 없이 동작합니다.") + " 입력한 점검 항목은 이 기기 브라우저에만 저장됩니다.<br>· 앱을 삭제하거나 데이터를 초기화하면 점검 기록도 함께 지워집니다.<br>· 가격·스펙은 참고 자료이며 실제 판매 정보와 다를 수 있습니다.</div>" +
+      '<div class="small muted mt8">· ' + (SHOP_API ? "가격·공임은 매장에서 수정하면 앱에 바로 반영되고, 남긴 문의는 매장으로 접수됩니다." : "이 앱은 서버 없이 동작합니다.") + " 입력한 점검 항목은 이 기기 브라우저에만 저장됩니다.<br>· 앱을 삭제하거나 데이터를 초기화하면 점검 기록도 함께 지워집니다.<br>· 가격·스펙은 참고 자료이며 실제 판매 정보와 다를 수 있습니다.</div>" +
       "</div>";
     return h;
   }
