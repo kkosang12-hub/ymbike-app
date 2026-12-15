@@ -1022,8 +1022,8 @@
     if (vTxt) h += '<div class="tiny muted mt6">색상·사이즈 ' + esc(vTxt) + "</div>";
     const label = (it.brand ? it.brand + " " : "") + name + (it.color ? " " + it.color : "") + (it.size ? " " + it.size : "");
     h += '<div class="flex gap6 wrap mt10">' +
-      '<button class="btn btn-light btn-sm" type="button" data-act="find-cmp" data-i="' + b.i + '">' + ic("compare") + "비교함 담기</button>" +
-      '<a class="btn btn-lime btn-sm" href="' + esc(inqHref(label)) + '">' + ic("search") + "이 모델 문의 · 예약</a>" +
+      '<button class="btn btn-light btn-sm" type="button" data-act="find-cmp" data-i="' + b.i + '">' + ic("plus") + "비교함 담기</button>" +
+      '<a class="btn btn-lime btn-sm" href="' + esc(inqHref(label)) + '">' + ic("copy") + "이 모델 문의 · 예약</a>" +
       "</div></div>";
     return h;
   }
