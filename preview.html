@@ -35,8 +35,11 @@
     paint();
   }
   f.addEventListener("load", hook);
-  var r = new URLSearchParams(location.search).get("r");
-  if (r) f.src = "./index.html#/" + r;
+  var qs = new URLSearchParams(location.search);
+  var r = qs.get("r");
+  var t = qs.get("t");
+  var src = "./index.html" + (t ? "?t=" + encodeURIComponent(t) : "") + "#/" + (r || "home");
+  f.src = src;
   paint();
 </script>
 </body>
