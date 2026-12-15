@@ -501,7 +501,7 @@
         }
       }
       if (!nx || !ny) {
-        box.innerHTML = '<div class="note">' + ic("alert") + "<div>예보 격자(nx/ny)를 알 수 없습니다. <b>config.js</b>에서 매장 위도·경도를 채우거나 nx/ny를 직접 입력하세요.</div></div>";
+        box.innerHTML = '<div class="note">' + ic("alert") + "<div>날씨 지역 정보를 확인하지 못했어요. 잠시 후 새로고침해 주세요.</div></div>";
         return;
       }
       const b = kmaBase(new Date());
@@ -513,12 +513,12 @@
       const text = await res.text();
       let data;
       try { data = JSON.parse(text); } catch (e) {
-        box.innerHTML = '<div class="note">' + ic("alert") + "<div>응답을 해석하지 못했습니다. 인증키(Encoding)와 활용신청 상태를 확인하세요.<br><span class='tiny'>" + esc(text.slice(0, 180)) + "</span></div></div>";
+        box.innerHTML = '<div class="note">' + ic("alert") + "<div>날씨 정보를 읽지 못했어요. 잠시 후 새로고침해 주세요.</div></div>";
         return;
       }
       const items = (((data.response || {}).body || {}).items || {}).item || [];
       if (!items.length) {
-        box.innerHTML = '<div class="note">' + ic("alert") + "<div>예보 데이터가 비어 있습니다. " + esc(((data.response || {}).header || {}).resultMsg || "") + "</div></div>";
+        box.innerHTML = '<div class="note">' + ic("alert") + "<div>오늘 예보가 아직 준비되지 않았어요. 잠시 후 새로고침해 주세요.</div></div>";
         return;
       }
       const today = iso(new Date());
@@ -540,7 +540,7 @@
         '</div>' +
         '<div class="tiny muted mt8">출처: 기상청 단기예보 (공공데이터포털) · 발표 ' + b.date + " " + b.time + "</div>";
     } catch (e) {
-      box.innerHTML = '<div class="note">' + ic("alert") + "<div>날씨를 불러오지 못했습니다. 네트워크 또는 인증키를 확인하세요.<br><span class='tiny'>" + esc(String(e.message || e)) + "</span></div></div>";
+      box.innerHTML = '<div class="note">' + ic("alert") + "<div>날씨를 불러오지 못했어요. 네트워크를 확인하고 잠시 후 새로고침해 주세요.</div></div>";
     }
   }
   function windLevel(ws) {
@@ -666,7 +666,7 @@
     if (addr || (STORE_CFG.lat && STORE_CFG.lng)) {
       h += '<div class="flex wrap gap6 mt12">' + mapButtons() + "</div>";
     } else {
-      h += '<div class="note mt12">' + ic("pin") + "<div>주소와 좌표가 비어 있어 지도 버튼을 표시하지 않습니다. config.js의 <b>store.address</b>, <b>store.lat/lng</b>를 채우면 네이버·카카오·티맵 길찾기 버튼이 생깁니다.</div></div>";
+      h += '<div class="note mt12">' + ic("phone") + "<div>지도 버튼을 표시할 수 없어요. 매장 전화로 문의해 주시면 위치를 안내해 드립니다.</div></div>";
     }
     h += "</div>";
 
@@ -687,27 +687,10 @@
       '<div class="kv"><span class="k">알림 권한</span><span class="v">' + (("Notification" in window) ? (Notification.permission === "granted" ? "허용됨" : Notification.permission === "denied" ? "차단됨" : "미설정") : "미지원") + "</span></div>" +
       "</div>";
 
-    h += '<div class="card"><div class="card-title"><span class="dot"></span>설정 방법 (config.js)</div>' +
-      '<div class="small muted mt8 mb8">앱 폴더의 <b>config.js</b> 파일을 열어 아래 값을 채우고 저장 → 새로고침. 빈 값은 "설정 대기 중"으로 표시됩니다.</div>' +
-      settingRow("store.phone", "상담 전화번호", STORE_CFG.phone, '예: "010-1234-5678"') +
-      settingRow("store.address", "매장 주소", STORE_CFG.address, "도로명 주소 권장") +
-      settingRow("store.lat / store.lng", "위도·경도", (STORE_CFG.lat != null && STORE_CFG.lng != null) ? STORE_CFG.lat + ", " + STORE_CFG.lng : "", "지도 앱 길찾기 정확도") +
-      settingRow("store.hours", "영업시간", STORE_CFG.hours, '예: "평일 10:00~19:00"') +
-      settingRow("weather.kmaServiceKey", "기상청 단기예보 키", WCFG.kmaServiceKey ? "입력됨" : "", "data.go.kr 활용신청") +
-      settingRow("weather.airKoreaServiceKey", "에어코리아 키", WCFG.airKoreaServiceKey ? "입력됨" : "", "대기질 표시") +
-      '<div class="note mt12">' + ic("alert") + "<div>API 키를 공개 저장소(config.js)에 넣으면 누구나 볼 수 있습니다. 공공데이터 키는 사용량 제한이 있어 <b>노출 시 다른 사람이 소진</b>할 수 있으니, 공개 범위와 트래픽을 고려해 넣어주세요.</div></div>" +
-      "</div>";
-
     h += '<div class="card"><div class="card-title"><span class="dot"></span>안내</div>' +
       '<div class="small muted mt8">· 이 앱은 서버 없이 동작합니다. 입력한 점검 항목은 이 기기 브라우저에만 저장됩니다.<br>· 앱을 삭제하거나 데이터를 초기화하면 점검 기록도 함께 지워집니다.<br>· 가격·스펙은 참고 자료이며 실제 판매 정보와 다를 수 있습니다.</div>' +
       "</div>";
     return h;
-  }
-  function settingRow(key, label, value, hint) {
-    const filled = value !== "" && value != null;
-    return '<div class="kv"><span class="k" style="font-family:ui-monospace,monospace;font-size:11.5px">' + esc(key) + '</span><span class="v">' +
-      (filled ? '<span class="badge ok">입력됨</span>' : '<span class="badge neutral">비어 있음</span>') +
-      '<div class="tiny muted" style="font-weight:600;margin-top:2px">' + esc(label) + (hint ? " · " + esc(hint) : "") + "</div></span></div>";
   }
   function featureRow(key, iconName, title, desc) {
     return '<a class="item clickable" href="#/f/' + key + '"><span class="ico" style="width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--lime-soft);color:var(--lime-dark);border:1px solid var(--lime-line)">' + ic(iconName) + '</span><div class="main"><strong>' + title + "</strong><span>" + desc + '</span></div><span class="muted" style="transform:rotate(180deg);display:inline-flex">' + ic("back") + "</span></a>";
@@ -1119,11 +1102,8 @@
   function pageWeather() {
     let h = pageHead("라이딩 날씨", "기상청 · 에어코리아 공공데이터", "weather");
     if (!weatherReady()) {
-      h += '<div class="card"><div class="flex between center mb8"><div class="card-title" style="margin:0"><span class="dot"></span>실시간 날씨</div><span class="badge neutral">설정 대기 중</span></div>' +
-        '<div class="small muted">아직 공공데이터 API 키가 없습니다. 키를 넣으면 이 위치에 오늘 기온·강수확률·바람·대기질이 표시됩니다.</div>' +
-        '<div class="kv mt12"><span class="k">필요한 키</span><span class="v">기상청 단기예보</span></div>' +
-        '<div class="kv"><span class="k">선택</span><span class="v">에어코리아 대기질</span></div>' +
-        '<div class="note info mt12">' + ic("gear") + "<div>data.go.kr에서 <b>기상청_단기예보 조회서비스</b>를 활용신청(무료)하고, 발급된 인증키를 config.js의 <b>weather.kmaServiceKey</b>에 넣으면 됩니다. 상업적 이용도 허용되는 공공데이터라 ₩0로 운영할 수 있습니다.</div></div>" +
+      h += '<div class="card"><div class="card-title"><span class="dot"></span>실시간 날씨</div>' +
+        '<div class="small muted mt8">실시간 날씨 연동 준비 중이에요. 아래 기온·바람·우천 라이딩 가이드를 참고하세요.</div>' +
         "</div>";
     } else {
       h += '<div class="card"><div class="flex between center mb12"><div class="card-title" style="margin:0"><span class="dot"></span>오늘의 라이딩 날씨</div><button class="btn btn-light btn-sm" data-act="wx-refresh">' + ic("cloud") + '새로고침</button></div><div id="weatherLive"></div></div>';
@@ -1141,7 +1121,7 @@
     h += '<div class="section"><div class="section-head"><h2>비</h2></div><div class="list">' +
       RIDING_GUIDE.rain.map((r) => '<div class="card card-tight"><b style="font-size:13.5px">' + esc(r.range) + '</b><div class="small muted mt4">' + esc(r.note) + "</div></div>").join("") + "</div></div>";
 
-    h += '<div class="note mt12">' + ic("shield") + "<div>날씨 데이터는 기상청·에어코리아 공공데이터를 사용합니다. Open-Meteo 같은 비상업용 API는 상업적 운영에 쓸 수 없어 채택하지 않았습니다.</div></div>";
+    h += '<div class="note mt12">' + ic("shield") + "<div>날씨 정보는 기상청·에어코리아 공공데이터를 기준으로 안내합니다.</div></div>";
     return h;
   }
 
@@ -1157,8 +1137,7 @@
         '<div class="flex wrap gap6 mt12">' + mapButtons() + "</div>" +
         '<button class="btn btn-light btn-sm mt8" data-act="copy-addr">' + ic("copy") + "주소 복사</button>";
     } else {
-      h += '<div class="note mt12">' + ic("pin") + "<div><b>매장 주소 설정 대기 중</b><br>config.js의 <b>store.address</b>와 <b>store.lat/lng</b>를 채우면 네이버 지도·카카오맵·티맵 길찾기 버튼이 활성화됩니다.</div></div>";
-      h += '<div class="kv mt12"><span class="k">store.address</span><span class="v">비어 있음</span></div><div class="kv"><span class="k">store.lat / lng</span><span class="v">비어 있음</span></div>';
+      h += '<div class="note mt12">' + ic("pin") + "<div>매장 위치 정보를 준비 중입니다. 매장 전화로 문의해 주시면 자세히 안내해 드립니다.</div></div>";
     }
     h += "</div>";
     h += '<div class="card mt12"><div class="card-title"><span class="dot"></span>방문 전 체크</div><div class="small muted mt8">· 정비는 예약이 있으면 대기 시간이 짧습니다.<br>· 튜블리스·유압 블리드는 당일 마감될 수 있어 오전 방문을 권합니다.<br>· 부품 교체는 규격 확인을 위해 자전거 사진(구동계·브레이크)을 미리 보내주세요.</div></div>';
@@ -1174,7 +1153,7 @@
       h += '<a class="btn btn-dark btn-block mt12" href="tel:' + esc(String(phone).replace(/[^0-9+]/g, "")) + '">' + ic("phone") + esc(phone) + " 로 전화</a>" +
         '<a class="btn btn-lime btn-block mt8" href="sms:' + esc(String(phone).replace(/[^0-9+]/g, "")) + '">' + ic("copy") + "문자로 문의</a>";
     } else {
-      h += '<div class="note mt12">' + ic("phone") + "<div><b>전화번호 설정 대기 중</b><br>config.js의 <b>store.phone</b>을 채우면 전화 버튼이 활성화됩니다.</div></div>";
+      h += '<div class="note mt12">' + ic("phone") + "<div>상담 전화를 준비 중입니다. 매장으로 직접 방문해 주세요.</div></div>";
     }
     h += "</div>";
 
