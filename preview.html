@@ -55,7 +55,7 @@
             if (SCROLL_TO) {
               var el = d.getElementById(SCROLL_TO);
               if (!el) { status.textContent = "대상 없음: " + SCROLL_TO; status.className = "bad"; return; }
-              [300, 1200, 2400, 3600].forEach(function(delay){
+              [300, 1200, 2400, 3600, 5000, 6500].forEach(function(delay){
                 setTimeout(function(){
                   try { w.scrollTo(0, el.getBoundingClientRect().top + (w.scrollY || 0) - 56); } catch (e) {}
                 }, delay);
@@ -83,7 +83,7 @@
     }, 420);
   });
 
-  if (HASH !== "#/home") { try { f.src = "./?p=1" + HASH; } catch (e) {} }
+  f.src = "./?p=" + Date.now() + HASH;
 })();
 </script>
 </body>
