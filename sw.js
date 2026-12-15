@@ -1,14 +1,14 @@
 /* YMBike 서비스 워커 — 오프라인에서도 앱이 열립니다. */
-const CACHE = 'ymbike-v12';
+const CACHE = 'ymbike-v13';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=11',
-  './config.js?v=11',
-  './data.js?v=11',
-  './manual-data.js?v=11',
-  './app.js?v=11',
-  './manifest.json?v=11',
+  './styles.css?v=12',
+  './config.js?v=12',
+  './data.js?v=12',
+  './manual-data.js?v=12',
+  './app.js?v=12',
+  './manifest.json?v=12',
   './assets/logo.png',
   './assets/icon-192.png',
   './assets/icon-512.png',
