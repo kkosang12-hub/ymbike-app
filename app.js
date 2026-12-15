@@ -1647,7 +1647,7 @@
     }
     h += "</div>";
     h += '<div class="card mt12"><div class="card-title"><span class="dot"></span>방문 전 체크</div><div class="small muted mt8">· 정비는 예약이 있으면 대기 시간이 짧습니다.<br>· 튜블리스·유압 블리드는 당일 마감될 수 있어 오전 방문을 권합니다.<br>· 부품 교체는 규격 확인을 위해 자전거 사진(구동계·브레이크)을 미리 보내주세요.</div></div>';
-    h += '<div class="note info mt12">' + ic("alert") + "<div>지도 좌표가 없으면 주소 검색으로 연결됩니다. 정확한 위치는 좌표를 넣는 편이 좋습니다.</div></div>";
+    h += '<div class="note info mt12">' + ic("alert") + "<div>지도 앱이 열리지 않으면 위 주소를 복사해 검색해 주세요.</div></div>";
     return h;
   }
 
@@ -1671,7 +1671,7 @@
       "</div>" +
       '<button class="btn btn-light btn-sm mt12" data-act="copy-template">' + ic("copy") + "정비 예약 문구 복사</button></div>";
 
-    h += '<div class="note mt12">' + ic("alert") + "<div>매장 전화번호는 앱에 넣기 전에 실제 운영 정보인지 꼭 확인하세요. 이 앱은 임의의 번호를 만들지 않습니다.</div></div>";
+    h += '<div class="note mt12">' + ic("alert") + "<div>정비 예약은 전화·문자로 받습니다. 자전거 사진(구동계·브레이크)을 함께 보내주시면 상담이 빨라집니다.</div></div>";
     return h;
   }
 
