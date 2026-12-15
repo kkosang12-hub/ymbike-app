@@ -83,6 +83,7 @@
     gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>',
     copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 6H6a2 2 0 0 0-2 2v9"/>',
     bike: '<circle cx="6" cy="17" r="3.2"/><circle cx="18" cy="17" r="3.2"/><path d="M6 17l4-6h5l3 6M9 8h4M14 8l-1 3"/>',
+    user: '<circle cx="12" cy="8.2" r="3.6"/><path d="M4.5 20.5c0-3.7 3.4-6 7.5-6s7.5 2.3 7.5 6"/>',
     road: '<path d="M3 20L9 4h2l6 16"/><path d="M6.5 14h7"/>',
     gravel: '<path d="M3 18c2-3 3 0 5-2s3 1 5-1 4 1 8-3"/><path d="M4 9l3 2M11 6l2 2M17 5l2 2"/>',
     mtb: '<circle cx="6" cy="16" r="4"/><circle cx="18" cy="16" r="4"/><path d="M6 16l4-7h4l2 4M13 6h3"/>',
@@ -1153,11 +1154,13 @@
   function drawerGroups() {
     const c = dueCount();
     const checkCnt = c.over ? c.over + " 지남" : c.soon ? c.soon + " 곧" : "";
+    const prof = loadProfile();
     return [
       { t: "핵심 메뉴", items: [
         { href: "#/f/recommend", icon: "route", t: "내게 맞는 자전거 찾기", s: "키·예산·용도로 추천" },
         { href: "#/f/pressure", icon: "gauge", t: "타이어 공기압 계산", s: "폭·총중량·노면으로 PSI" },
         { href: "#/f/check", icon: "bell", t: "내 자전거 점검 알림", s: "항목 " + c.total + "개 · 휴대폰 알림", cnt: checkCnt },
+        { href: "#/f/profile", icon: "user", t: "내 정보 · 내 자전거", s: prof ? "저장됨 · " + (profileBikeLabel(prof) || "자전거 미등록") : "10초 등록 · 연락처 관리" },
         { href: "#/tab/store", icon: "wallet", t: "정비 공임표 · 매장 문의", s: "공임 확인 · 전화·문자" }
       ] },
       { t: "참고 자료", fold: true, items: [
@@ -1247,11 +1250,13 @@
     "</section>";
 
     // 2) 고객이 매일 쓰는 4개 카드 (2×2)
+    // 히어로의 '자전거 찾기' CTA·매장 푸터 카드의 전화/문자/길찾기와 겹치지 않도록,
+    // 그리드는 '내 자전거에 직접 쓰는 도구' 4개만 담습니다.
     const quick = [
-      { href: "#/f/recommend", icon: "route", t: "자전거 찾기", s: "키·예산·용도 3단계" },
-      { href: "#/f/pressure", icon: "gauge", t: "공기압 계산", s: "타이어 폭·체중별 PSI" },
-      { href: "#/f/check", icon: "bell", t: "내 점검 알림", s: "주기 관리 · 휴대폰 알림", badge: dueBadge(c) },
-      { href: "#/tab/store", icon: "wallet", t: "공임표 · 매장 문의", s: "공임 확인 · 전화·문자" }
+      { href: "#/f/pressure", icon: "gauge", t: "공기압 계산", s: "타이어 폭 · 체중 PSI" },
+      { href: "#/f/check", icon: "bell", t: "내 점검 알림", s: "다음 정비 주기 D-day", badge: dueBadge(c) },
+      { href: "#/f/guide", icon: "shield", t: "기본 자가점검", s: "펑크 · 체인 · 브레이크" },
+      { href: "#/f/profile", icon: "user", t: "내 정보 · 내 자전거", s: p ? (profileBikeLabel(p) || "보유 자전거 미등록") : "10초 등록 · 연락처 관리" }
     ];
     h += '<div class="quick-grid">' + quick.map(function (q) {
       return '<a class="quick" href="' + q.href + '"><span class="qi">' + ic(q.icon) + "</span>" +
@@ -1284,7 +1289,7 @@
   function profileChipHTML() {
     const p = loadProfile();
     if (!p) return "";
-    return '<a class="profile-chip" href="#/welcome"><span class="pc-ico">' + ic("bike") + "</span>" +
+    return '<a class="profile-chip" href="#/f/profile"><span class="pc-ico">' + ic("bike") + "</span>" +
       "<span class=\"pc-t\"><b>" + esc(profileLabel(p)) + "님</b><small>" + esc(profileBikeLabel(p) || "내 자전거 미등록") + "</small></span>" +
       '<span class="pc-edit">수정</span></a>';
   }
@@ -1292,12 +1297,44 @@
   function pageTabCare() {
     const c = dueCount();
     const p = loadProfile();
-    const meta = PRESSURE_META[p && !p.noBike ? pressureTypeFromCat(p.bikeCat) : "road"] || PRESSURE_META.road;
-    let h = '<div class="page-head"><div><h1>공기압 · 점검</h1><div class="sub">타이어 압력과 내 자전거 관리</div></div></div>';
+    const list = loadChecks();
+    const odo = getOdo();
+    const states = list.map(function (it) { return { it: it, st: checkState(it, odo) }; });
+    const dayItems = states.filter(function (s) { return s.st.dday != null; })
+      .sort(function (a, b) { return a.st.dday - b.st.dday; });
+    const next = dayItems[0];
+    seedPressureFromProfile();
+    const calc = pressureCalc();
+    const pmeta = PRESSURE_META[P.type] || PRESSURE_META.road;
+
+    let h = '<div class="page-head"><div><h1>공기압 · 점검</h1><div class="sub">내 자전거 기준으로 한눈에</div></div></div>';
     h += profileChipHTML();
+
+    // 다음 점검 요약 (D-day)
+    h += '<div class="card"><div class="flex between center"><div class="card-title" style="margin:0"><span class="dot"></span>다음 점검</div>' +
+      (c.over ? '<span class="badge no">' + c.over + '개 지남</span>' : c.soon ? '<span class="badge warn">' + c.soon + '개 곧</span>' : c.total ? '<span class="badge ok">정상</span>' : '<span class="badge neutral">항목 없음</span>') +
+      "</div>";
+    if (next) {
+      h += '<div class="flex between center mt10 gap10"><div style="min-width:0"><b style="font-size:14px;display:block">' + esc(next.it.name) + '</b>' +
+        '<div class="tiny muted">' + (next.it.type === "km" ? "주행 " + next.it.interval + "km 주기" : "매 " + next.it.interval + "일 · " + fmtDate(next.st.dueISO)) + "</div></div>" +
+        '<div class="tnum" style="font-weight:850;font-size:22px;letter-spacing:-.03em;flex:none">' + esc(next.st.label) + "</div></div>";
+    } else {
+      h += '<div class="small muted mt8">점검 항목을 추가하면 다음 정비 시점을 알려드립니다.</div>';
+    }
+    h += '<a class="btn btn-light btn-block btn-sm mt10" href="#/f/check">' + ic("bell") + "점검 항목 " + list.length + "개 · 전체 관리" + "</a></div>";
+
+    // 공기압 요약
+    h += '<div class="card"><div class="flex between center"><div class="card-title" style="margin:0"><span class="dot"></span>권장 공기압</div>' +
+      '<span class="tiny muted">' + esc(pmeta.label) + " · " + P.width + (pmeta.unit === "c" ? "c" : '"') + "</span></div>" +
+      '<div class="stat-grid mt10">' +
+        '<div class="stat lime"><div class="k">앞바퀴 FRONT</div><div class="v">' + calc.front + '<small>psi</small></div><div class="x">' + calc.frontBar + ' bar</div></div>' +
+        '<div class="stat"><div class="k">뒷바퀴 REAR</div><div class="v">' + calc.rear + '<small>psi</small></div><div class="x">' + calc.rearBar + ' bar</div></div>' +
+      '</div>' +
+      (p && !p.noBike ? '<div class="tiny muted mt6">내 자전거(' + esc(profileBikeLabel(p)) + ') 기준 시작값입니다.</div>' : '<div class="tiny muted mt6">자전거 종류·타이어 폭·총중량을 바꿔 다시 계산할 수 있습니다.</div>') +
+      '<a class="btn btn-light btn-block btn-sm mt10" href="#/f/pressure">' + ic("gauge") + "공기압 자세히 계산" + "</a></div>";
+
+    // 참고 자료
     h += '<div class="list mt12">' +
-      featureRow("pressure", "gauge", "타이어 공기압 계산", "폭·총중량·노면으로 앞/뒤 PSI" + (p && !p.noBike ? " · " + meta.label + " 기준" : "")) +
-      featureRow("check", "bell", "내 자전거 점검 알림", "항목 " + c.total + "개 · 지남 " + c.over + " · 7일 내 " + c.soon) +
       featureRow("guide", "shield", "기본 자가점검 가이드", "타이어 · 체인 · 브레이크 3가지") +
       featureRow("manual", "book", "정비 매뉴얼 · 출고 체크리스트", "셀프 정비 " + MANUAL.length + "파트 + 점검표") +
       "</div>";
@@ -1308,29 +1345,24 @@
   function pageTabStore() {
     const addr = STORE_CFG.address;
     const phone = STORE_CFG.phone;
-    const p = loadProfile();
+    const tel = phone ? String(phone).replace(/[^0-9+]/g, "") : "";
+    const hasMap = !!(addr || (STORE_CFG.lat != null && STORE_CFG.lng != null));
     let h = '<div class="page-head"><div><h1>매장 · 문의</h1><div class="sub">공임표 · 위치 · 바로 문의</div></div></div>';
 
-    // 내 정보 (간편 등록)
-    h += '<div class="card"><div class="flex between center"><div class="card-title" style="margin:0"><span class="dot"></span>내 정보</div>' +
-      '<a class="btn btn-light btn-sm" href="#/welcome">' + (p ? "수정" : "10초 등록") + "</a></div>" +
-      (p
-        ? '<div class="kv mt8"><span class="k">닉네임</span><span class="v">' + esc(profileLabel(p)) + "</span></div>" +
-          '<div class="kv"><span class="k">보유 자전거</span><span class="v">' + esc(profileBikeLabel(p) || "-") + "</span></div>" +
-          '<div class="kv"><span class="k">주 용도</span><span class="v">' + esc(profilePurposeLabel(p) || "-") + "</span></div>" +
-          '<div class="tiny muted mt8">이름·연락처는 매장 상담 목적으로만 저장되고 앱 화면에는 공개되지 않습니다.</div>'
-        : '<div class="small muted mt8">닉네임과 보유 자전거를 10초만 적어두면 홈 인사·공기압·점검·문의가 내 자전거 기준으로 채워집니다. 가입·비밀번호는 없습니다.</div>') +
-      "</div>";
-
+    // 매장 안내 — 전화·문자·지도·문의를 한 카드에 모아 중복을 없앴습니다.
     h += '<div class="card"><div class="card-title"><span class="dot"></span>매장 안내</div>' +
       '<div class="kv"><span class="k">상담 전화</span><span class="v">' + (phone ? esc(phone) : '<span class="badge neutral">설정 대기 중</span>') + "</span></div>" +
       '<div class="kv"><span class="k">주소</span><span class="v">' + (addr ? esc(addr) : '<span class="badge neutral">설정 대기 중</span>') + "</span></div>" +
       '<div class="kv"><span class="k">영업시간</span><span class="v">' + (STORE_CFG.hours ? esc(STORE_CFG.hours) : '<span class="badge neutral">설정 대기 중</span>') + "</span></div>";
-    if (addr || (STORE_CFG.lat && STORE_CFG.lng)) {
-      h += '<div class="flex wrap gap6 mt12">' + mapButtons() + "</div>";
-    } else {
-      h += '<div class="note mt12">' + ic("phone") + "<div>지도 버튼을 표시할 수 없어요. 매장 전화로 문의해 주시면 위치를 안내해 드립니다.</div></div>";
+    h += '<div class="flex wrap gap6 mt12">' +
+      (tel ? '<a class="btn btn-dark btn-sm" href="tel:' + esc(tel) + '">' + ic("phone") + "전화</a>" : '<button class="btn btn-light btn-sm" disabled style="opacity:.55">' + ic("phone") + "전화번호 설정 필요</button>") +
+      (tel ? '<a class="btn btn-light btn-sm" href="sms:' + esc(tel) + '">' + ic("copy") + "문자 문의</a>" : "") +
+      (hasMap ? mapButtons() : "") +
+      "</div>";
+    if (!hasMap) {
+      h += '<div class="note mt12">' + ic("phone") + "<div>지도 버튼을 표시할 수 없어요. 매장 전화로 문의하시면 위치를 안내해 드립니다.</div></div>";
     }
+    h += '<a class="btn btn-lime btn-block mt12" href="#/f/inquiry">' + ic("copy") + "문의 · 예약 남기기</a>";
     h += "</div>";
 
     h += '<div class="card"><div class="card-title"><span class="dot"></span>정비 공임표</div>' +
@@ -1339,26 +1371,11 @@
       FEE.map((f) => "<tr><td><b>" + esc(f.item) + "</b><div class='tiny muted'>" + esc(f.note) + (f.time ? " · " + esc(f.time) : "") + "</div></td><td class='nowrap'>" + (f.fee ? f.fee.toLocaleString("ko-KR") + "원" : "매장 문의") + "</td></tr>").join("") +
       "</tbody></table></div></div>";
 
-    h += '<div class="card"><div class="card-title"><span class="dot"></span>문의 · 예약 접수</div>' +
-      '<div class="small muted mt8 mb12">모델·증상을 적어 보내시면 매장에서 확인 후 연락드립니다.</div>' +
-      '<a class="btn btn-dark btn-block" href="#/f/inquiry">' + ic("copy") + "문의 · 예약 남기기</a>" +
-      '<a class="btn btn-light btn-block mt8" href="#/f/recommend">' + ic("route") + "내게 맞는 자전거 찾기</a></div>";
-
-    h += '<div class="card"><div class="card-title"><span class="dot"></span>상담 연결</div>' +
-      '<div class="small muted mt8 mb12">매장 전화로 바로 연결합니다. 아래 문의 문구를 복사해 문자로 보내시면 상담이 빠릅니다.</div>' +
-      '<div class="flex gap10 wrap">' +
-      (phone ? '<a class="btn btn-dark" href="tel:' + esc(String(phone).replace(/[^0-9+]/g, "")) + '">' + ic("phone") + esc(phone) + "</a>" : '<button class="btn btn-light" disabled style="opacity:.55">' + ic("phone") + "전화번호 설정 필요</button>") +
-      (phone ? '<a class="btn btn-lime" href="sms:' + esc(String(phone).replace(/[^0-9+]/g, "")) + '">' + ic("copy") + "문자로 문의</a>" : "") +
-      "</div></div>";
-
-    h += '<div class="card"><div class="card-title"><span class="dot"></span>앱 · 알림</div>' +
-      '<div class="flex gap10 wrap mt8">' +
-      '<button class="btn btn-dark btn-sm" data-act="install">' + ic("download") + "홈 화면에 설치</button>" +
-      '<a class="btn btn-light btn-sm" href="#/f/check">' + ic("bell") + "점검 알림 설정</a>" +
-      '<button class="btn btn-light btn-sm" data-act="clear-data">' + ic("trash") + "앱 데이터 초기화</button>" +
-      "</div>" +
-      '<div class="kv mt12"><span class="k">오프라인</span><span class="v">' + (navigator.onLine ? "온라인" : "오프라인") + " · 캐시 사용</span></div>" +
+    h += '<div class="card"><div class="card-title"><span class="dot"></span>앱 정보</div>' +
+      '<div class="kv mt8"><span class="k">홈 화면 설치</span><span class="v">' + (isStandalone() ? "설치됨" : "미설치 · 상단 설치 버튼") + "</span></div>" +
+      '<div class="kv"><span class="k">오프라인</span><span class="v">' + (navigator.onLine ? "온라인" : "오프라인") + " · 캐시 사용</span></div>" +
       '<div class="kv"><span class="k">알림 권한</span><span class="v">' + (("Notification" in window) ? (Notification.permission === "granted" ? "허용됨" : Notification.permission === "denied" ? "차단됨" : "미설정") : "미지원") + "</span></div>" +
+      '<button class="btn btn-light btn-sm mt12" data-act="clear-data">' + ic("trash") + "앱 데이터 초기화</button>" +
       "</div>";
 
     h += '<div class="card"><div class="card-title"><span class="dot"></span>안내</div>' +
@@ -1366,6 +1383,7 @@
       "</div>";
     return h;
   }
+
   function featureRow(key, iconName, title, desc) {
     return '<a class="item clickable" href="#/f/' + key + '"><span class="ico" style="width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--lime-soft);color:var(--lime-dark);border:1px solid var(--lime-line)">' + ic(iconName) + '</span><div class="main"><strong>' + title + "</strong><span>" + desc + '</span></div><span class="muted" style="transform:rotate(180deg);display:inline-flex">' + ic("back") + "</span></a>";
   }
@@ -1399,7 +1417,7 @@
     h += '<div class="card' + (loadProfile() ? " mt12" : "") + '"><div class="flex between center mb12"><div class="card-title" style="margin:0"><span class="dot"></span>알림 상태</div>' +
       (perm === "granted" ? '<span class="badge ok">켜짐</span>' : perm === "denied" ? '<span class="badge no">차단됨</span>' : perm === "unsupported" ? '<span class="badge neutral">미지원</span>' : '<span class="badge neutral">꺼짐</span>') +
       "</div>" +
-      '<div class="small muted mb12">이 앱은 기기 자체 알림(Web Notification)을 씁니다. 알림 권한을 허용하면 점검 기한이 다가올 때 알려드립니다. 앱을 홈 화면에 설치하면 더 안정적입니다.</div>' +
+      '<div class="small muted mb12">이 앱은 기기 자체 알림(Web Notification)을 씁니다. 알림 권한을 허용하면 점검 기한이 다가올 때 알려드립니다. 상단 <b>설치</b> 버튼으로 홈 화면에 추가하면 더 안정적입니다.</div>' +
       '<div class="flex gap10 wrap">' +
       '<button class="btn btn-lime btn-sm" data-act="notify-on">' + ic("bell") + "알림 켜기</button>" +
       '<button class="btn btn-light btn-sm" data-act="notify-test">' + ic("play") + "테스트 알림</button>" +
@@ -1951,16 +1969,17 @@
     }).join("");
   }
 
-  /* ---------------- 화면: 10초 간편 등록 ---------------- */
-  function pageWelcome() {
+  /* ---------------- 화면: 내 정보 · 내 자전거 (전용 슬롯) ---------------- */
+  function profileHead(title, sub) {
+    return '<div class="page-head"><a class="back-btn" href="#/home" aria-label="홈으로">' + ic("back") + "</a>" +
+      "<div><h1>" + esc(title) + '</h1><div class="sub">' + esc(sub) + "</div></div></div>";
+  }
+  function profileFormHTML(isProfile) {
     const p = loadProfile();
     const editing = !!p;
     PF.cat = (p && p.bikeCat) || PF.cat || "";
     PF.purpose = (p && p.purpose) || PF.purpose || "commute";
-    let h = '<div class="page-head"><a class="back-btn" href="#/home" aria-label="홈으로">' + ic("back") + "</a>" +
-      "<div><h1>" + (editing ? "내 정보 수정" : "10초 간편 등록") + '</h1><div class="sub">가입·비밀번호 없이 이 기기에만 저장</div></div></div>';
-
-    h += '<div class="note info">' + ic("shield") + "<div>회원가입은 없습니다. 적어주신 내용은 <b>이 휴대폰에만</b> 저장되고, <b>등록을 누를 때만</b> 매장 상담용으로 전달됩니다.</div></div>";
+    let h = '<div class="note info">' + ic("shield") + "<div>회원가입은 없습니다. 적어주신 내용은 <b>이 휴대폰에만</b> 저장되고, <b>" + (isProfile ? "저장" : "등록") + "을 누를 때만</b> 매장 상담용으로 전달됩니다.</div></div>";
 
     h += '<div class="card mt12">' +
       '<div class="field"><label>닉네임</label><input id="pfNick" type="text" maxlength="12" placeholder="예: 수완동 라이더" value="' + esc((p && p.nick) || "") + '"></div>' +
@@ -1981,9 +2000,17 @@
       "</div>";
 
     h += '<button class="btn btn-lime btn-block mt12" type="button" data-act="pf-save">' + ic("check") + (editing ? "저장하기" : "등록하고 시작하기") + "</button>";
-    h += '<a class="btn btn-light btn-block mt8" href="#/home" data-act="pf-skip">먼저 둘러보기 (건너뛰기)</a>';
+    if (!isProfile) h += '<a class="btn btn-light btn-block mt8" href="#/home" data-act="pf-skip">먼저 둘러보기 (건너뛰기)</a>';
     if (editing) h += '<button class="btn btn-danger btn-block mt8" type="button" data-act="pf-clear">' + ic("trash") + "내 정보 삭제</button>";
+    if (isProfile) h += '<div class="note mt12">' + ic("bike") + "<div>저장하면 홈 인사·공기압 계산·점검 항목·문의 폼이 <b>내 자전거 기준</b>으로 채워집니다.</div></div>";
     return h;
+  }
+  function pageProfile() {
+    const p = loadProfile();
+    return profileHead("내 정보 · 내 자전거", p ? "닉네임 · 연락처 · 내 자전거 수정" : "10초 등록 · 가입 없음") + profileFormHTML(true);
+  }
+  function pageWelcome() {
+    return profileHead("10초 간편 등록", "가입·비밀번호 없이 이 기기에만 저장") + profileFormHTML(false);
   }
 
   function bindWelcome() {
@@ -2034,7 +2061,7 @@
     postCustomerRegister(p).then(function (ok) {
       if (!ok) console.warn("[YMBike] 고객등록 시트 전송 생략(로컬 저장 완료)");
     });
-    if (location.hash === "#/home") render();
+    if (location.hash.indexOf("#/f/profile") === 0 || location.hash === "#/home") render();
     else location.hash = "#/home";
   }
 
@@ -2123,7 +2150,8 @@
     store: { render: pageStoreFeature, bind: bindCommon },
     contact: { render: pageContact, bind: bindCommon },
     manual: { render: pageManual, bind: bindManual },
-    guide: { render: pageGuide, bind: bindCommon }
+    guide: { render: pageGuide, bind: bindCommon },
+    profile: { render: pageProfile, bind: bindWelcome }
   };
   const TABS = { care: pageTabCare, store: pageTabStore };
 
@@ -2171,13 +2199,14 @@
     window.scrollTo(0, 0);
     closeDrawer();
     renderDrawer();
+    syncInstallBtn();
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.getAttribute("data-tab") === tabKey));
     try { bindCommon(); } catch (e) { console.error(e); }
     if (bindFn) { try { bindFn(); } catch (e) { console.error(e); } }
     document.title = parts[0] === "welcome" ? "간편 등록 · YMBike" : (fkey ? (FEATURE_TITLES[fkey] || "YMBike") + " · YMBike" : "YMBike — 유명바이크 고객앱");
     if (parts[1] === "weather") { const box = $("#weatherLive"); if (box) loadWeather(); }
   }
-  const FEATURE_TITLES = { check: "점검 알림", pressure: "공기압", brands: "브랜드", groupset: "구동계", compare: "비교", recommend: "자전거 찾기", inquiry: "문의·예약", upgrade: "업그레이드", weather: "라이딩 날씨", store: "매장 위치", contact: "상담", manual: "정비 매뉴얼", guide: "자가점검 가이드" };
+  const FEATURE_TITLES = { check: "점검 알림", pressure: "공기압", brands: "브랜드", groupset: "구동계", compare: "비교", recommend: "자전거 찾기", inquiry: "문의·예약", upgrade: "업그레이드", weather: "라이딩 날씨", store: "매장 위치", contact: "상담", manual: "정비 매뉴얼", guide: "자가점검 가이드", profile: "내 정보" };
 
   /* ---------------- 이벤트 바인딩 ----------------
      [data-act] 는 문서 단위 위임으로 한 번만 연결합니다.
@@ -2224,7 +2253,7 @@
       canNotify().then(function (ok) {
         if (!ok) { toast("먼저 알림을 켜주세요."); return; }
         sendNotify("YMBike 점검 알림", "알림이 정상 동작합니다. 기한이 다가오면 알려드릴게요.", "test").then(function (sent) {
-          toast(sent ? "테스트 알림을 보냈습니다." : "알림을 표시하지 못했습니다. 앱을 홈 화면에 설치해 보세요.");
+          toast(sent ? "테스트 알림을 보냈습니다." : "알림을 표시하지 못했습니다. 상단 설치 버튼으로 홈 화면에 추가해 보세요.");
         });
       });
       return;
@@ -2368,6 +2397,12 @@
       openSheet("안드로이드에 설치하기", "<p>Chrome에서 아래 순서로 추가하세요.</p><ol><li>오른쪽 위 ⋮ 메뉴 누르기</li><li>‘앱 설치’ 또는 ‘홈 화면에 추가’ 선택</li><li>‘설치’ 확인</li></ol><p class='mt8 tiny muted'>주소창에 설치 아이콘이 보이면 그 버튼을 눌러도 됩니다.</p>");
     }
   }
+  function syncInstallBtn() {
+    const b = $("#installBtn");
+    if (!b) return;
+    b.classList.toggle("hide", isStandalone());
+  }
+  window.addEventListener("appinstalled", function () { installPrompt = null; syncInstallBtn(); });
   $("#installBtn").addEventListener("click", showInstall);
 
   /* ---------------- 오늘의 알림 ---------------- */
