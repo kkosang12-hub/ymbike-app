@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>YMBike 모바일 미리보기 (390×844)</title>
+<style>
+  html,body{margin:0;background:#eef2f7;font-family:-apple-system,"Malgun Gothic",sans-serif;color:#0f172a}
+  .stage{display:flex;flex-direction:column;align-items:center;gap:14px;padding:20px}
+  .phone{width:390px;height:844px;flex:none;background:#0f172a;border-radius:34px;box-shadow:0 20px 60px -18px rgba(15,23,42,.55);overflow:hidden}
+  iframe{width:390px;height:844px;border:0;display:block;background:#f8fafc}
+  #status{font-size:13px;font-weight:700;padding:8px 14px;border-radius:999px;background:#dcfce7;color:#166534}
+  #status.bad{background:#fee2e2;color:#991b1b}
+  .cap{font-size:12px;color:#64748b}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="phone"><iframe id="app" src="./?p=1#/home"></iframe></div>
+  <div id="status">검사 대기</div>
+  <div class="cap">390×844 모바일 뷰 · YMBike</div>
+</div>
+<script>
+(function(){
+  var ROUTES = ["#/home","#/welcome","#/f/recommend","#/f/stock","#/f/pressure","#/f/check","#/f/guide","#/f/manual","#/f/compare","#/f/inquiry","#/f/store","#/f/contact","#/tab/care","#/tab/store","#/f/brands","#/f/groupset","#/f/upgrade","#/f/weather"];
+  var errs = [];
+  var f = document.getElementById("app");
+  var status = document.getElementById("status");
+  function report(msg){
+    if (errs.length >= 6) return;
+    errs.push(msg);
+  }
+  f.addEventListener("load", function(){
+    var w;
+    try { w = f.contentWindow; } catch (e) { return; }
+    try {
+      w.addEventListener("error", function(e){ report("error: " + (e.message || "?")); });
+      w.addEventListener("unhandledrejection", function(e){ report("reject: " + (e.reason && e.reason.message || "?")); });
+      var ce = w.console.error;
+      w.console.error = function(){ report("console.error: " + Array.prototype.join.call(arguments, " ")); ce.apply(w.console, arguments); };
+    } catch (e) { report("hook 실패"); }
+    var i = 0;
+    var timer = setInterval(function(){
+      if (i >= ROUTES.length) {
+        clearInterval(timer);
+        status.textContent = errs.length ? ("오류 " + errs.length + "건: " + errs[0]) : ("오류 0건 · 경로 " + ROUTES.length + "개 정상 렌더");
+        status.className = errs.length ? "bad" : "";
+        return;
+      }
+      try { w.location.hash = ROUTES[i]; } catch (e) { report("nav 실패"); }
+      i++;
+    }, 420);
+  });
+})();
+</script>
+</body>
+</html>
