@@ -21,10 +21,13 @@
 </div>
 <script>
 (function(){
+  var PARAMS = new URLSearchParams(location.search);
+  var SCROLL_TO = PARAMS.get("scroll");
   var ROUTES = ["#/home","#/welcome","#/f/recommend","#/f/stock","#/f/pressure","#/f/check","#/f/guide","#/f/manual","#/f/compare","#/f/inquiry","#/f/store","#/f/contact","#/tab/care","#/tab/store","#/f/brands","#/f/groupset","#/f/upgrade","#/f/weather"];
   var errs = [];
   var f = document.getElementById("app");
   var status = document.getElementById("status");
+  if (SCROLL_TO) { document.querySelector(".cap").textContent = "390×844 모바일 뷰 · 스크롤:" + SCROLL_TO; }
   function report(msg){
     if (errs.length >= 6) return;
     errs.push(msg);
@@ -38,6 +41,21 @@
       var ce = w.console.error;
       w.console.error = function(){ report("console.error: " + Array.prototype.join.call(arguments, " ")); ce.apply(w.console, arguments); };
     } catch (e) { report("hook 실패"); }
+    if (SCROLL_TO) {
+      status.textContent = "스크롤 준비";
+      setTimeout(function(){
+        try {
+          var d = f.contentDocument;
+          var el = d.getElementById(SCROLL_TO);
+          if (el) {
+            var y = el.getBoundingClientRect().top + (f.contentWindow.scrollY || 0) - 58;
+            f.contentWindow.scrollTo(0, y);
+            status.textContent = "스크롤 " + Math.round(y) + "px · " + SCROLL_TO;
+          } else { status.textContent = "대상 없음: " + SCROLL_TO; status.className = "bad"; }
+        } catch (e) { status.textContent = "스크롤 실패"; status.className = "bad"; }
+      }, 900);
+      return;
+    }
     var i = 0;
     var timer = setInterval(function(){
       if (i >= ROUTES.length) {
