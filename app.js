@@ -12,7 +12,7 @@
   const $ = (sel, root) => (root || document).querySelector(sel);
   const view = $("#view");
 
-  const CAT_LABEL = { road: "로드", gravel: "그래블", mtb: "MTB", hybrid: "하이브리드·생활", folding: "폴딩" };
+  const CAT_LABEL = { road: "로드", gravel: "그래블", mtb: "MTB", hybrid: "하이브리드·생활", folding: "폴딩", ebike: "전기자전거", kids: "아동·주니어" };
   const CAT_ICON = { road: "road", gravel: "gravel", mtb: "mtb", hybrid: "hybrid", folding: "fold" };
 
   function esc(s) {
@@ -290,11 +290,382 @@
     );
   }
 
+  /* ============================================================
+     매장 보유 재고 (업무일지 p.65~66 정리) + 구글 시트 연동
+     - 내장 스냅샷: data.js 의 SHOP_INVENTORY / SHOP_FEES
+     - config.js 의 sheetApiUrl 이 있으면 앱 시작 시 시트(doGet)에서 받아 교체
+     - 재고·공임은 공개 정보만. 손님 개인정보(앱접수)는 앱이 읽지 않습니다.
+     ============================================================ */
+  const SHOP_API = String(CFG.sheetApiUrl || "").trim();
+  const STOCK_STEP = 24;
+
+  function toWon(v) {
+    if (typeof v === "number") return v;
+    const n = Number(String(v == null ? "" : v).replace(/[^0-9]/g, ""));
+    return isFinite(n) ? n : 0;
+  }
+  function pickVal(o, shortKey, longKey, def) {
+    const a = o[shortKey], b = o[longKey];
+    if (a !== undefined && a !== null && a !== "") return a;
+    if (b !== undefined && b !== null && b !== "") return b;
+    return def;
+  }
+  function shopNorm(o) {
+    o = o || {};
+    return {
+      cat: String(pickVal(o, "c", "카테고리", "기타")).trim() || "기타",
+      brand: String(pickVal(o, "b", "브랜드", "")).trim(),
+      year: String(pickVal(o, "y", "연식", "")).trim(),
+      name: String(pickVal(o, "n", "모델명", "")).trim(),
+      color: String(pickVal(o, "k", "색상", "")).trim(),
+      size: String(pickVal(o, "s", "사이즈", "")).trim(),
+      price: toWon(pickVal(o, "p", "판매가", 0)),
+      frame: String(pickVal(o, "f", "프레임", "")).trim(),
+      drive: String(pickVal(o, "d", "변속", "")).trim(),
+      brake: String(pickVal(o, "r", "브레이크", "")).trim(),
+      weight: String(pickVal(o, "w", "무게", "")).trim(),
+      height: String(pickVal(o, "h", "권장키", "")).trim(),
+      status: String(pickVal(o, "t", "상태", "보유")).trim() || "보유",
+      extra: String(pickVal(o, "x", "추가사양", "")).trim()
+    };
+  }
+  function feeNorm(f) {
+    f = f || {};
+    return {
+      item: String(pickVal(f, "item", "항목", "")).trim(),
+      fee: toWon(pickVal(f, "fee", "공임(원)", 0)),
+      time: String(pickVal(f, "time", "소요시간", "")).trim(),
+      note: String(pickVal(f, "note", "비고", "")).trim()
+    };
+  }
+
+  const BUILT_IN_SHOP = (typeof SHOP_INVENTORY !== "undefined") ? SHOP_INVENTORY : [];
+  const BUILT_IN_FEES = (typeof SHOP_FEES !== "undefined") ? SHOP_FEES : [];
+  const SHOP_CHECK = (typeof SHOP_CHECKLIST !== "undefined") ? SHOP_CHECKLIST : [];
+  let INV = BUILT_IN_SHOP.map(shopNorm);
+  let FEE = BUILT_IN_FEES.map(feeNorm);
+  const LIVE = { tried: false, ok: false };
+
+  function wonText(p) { return p ? p.toLocaleString("ko-KR") + "원" : "매장 문의"; }
+  function phoneDigits() { return String(STORE_CFG.phone || "").replace(/[^0-9+]/g, ""); }
+  function inqHref(model) { return "#/f/inquiry" + (model ? "?m=" + encodeURIComponent(model) : ""); }
+  function smsHref(body) {
+    const ph = phoneDigits();
+    return ph ? "sms:" + ph + "?body=" + encodeURIComponent(body || "") : "";
+  }
+  function shopCatToKey(c) {
+    if (c === "로드") return "road";
+    if (c === "MTB") return "mtb";
+    if (c === "접이식") return "folding";
+    if (c === "전기자전거") return "ebike";
+    if (c === "아동용" || c === "주니어") return "kids";
+    return "hybrid";
+  }
+  function shopToBike(i) {
+    const it = INV[i];
+    if (!it) return null;
+    const sub = [it.color, it.size].filter(Boolean).join(" · ");
+    return {
+      id: "shop:" + i, shop: true, brand: it.brand || "유명바이크",
+      name: it.name + (sub ? " (" + sub + ")" : ""),
+      cat: shopCatToKey(it.cat),
+      price: it.price ? Math.round(it.price / 10000) : 0,
+      priceText: wonText(it.price),
+      groupset: it.drive || it.extra || "-", speeds: 0,
+      frame: it.frame || "-", weight: parseFloat(it.weight) || 0,
+      wheel: "-", brake: it.brake || "-", clearance: "-",
+      use: it.cat, note: "유명바이크 매장 보유 재고", height: it.height, status: it.status
+    };
+  }
+  function heightOK(h, range) {
+    if (!range) return true;
+    const m = String(range).match(/(\d{2,3})\s*(?:~|-|∼|～)\s*(\d{2,3})/);
+    if (!m) return true;
+    const lo = Math.min(Number(m[1]), Number(m[2])), hi = Math.max(Number(m[1]), Number(m[2]));
+    return h >= lo - 5 && h <= hi + 5;
+  }
+  function fetchLiveShop() {
+    if (!SHOP_API || LIVE.tried) return;
+    LIVE.tried = true;
+    const url = SHOP_API + (SHOP_API.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
+    fetch(url, { method: "GET", cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d || !d.ok) return;
+        let changed = false;
+        if (d.inventory && d.inventory.length) { INV = d.inventory.map(shopNorm); changed = true; }
+        if (d.fees && d.fees.length) { FEE = d.fees.map(feeNorm); changed = true; }
+        LIVE.ok = changed;
+        if (changed) redrawIfIdle();
+      })
+      .catch(() => {});
+  }
+  function redrawIfIdle() {
+    const ae = document.activeElement;
+    if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+    render();
+  }
+
+  /* ---------------- 보유 재고 화면 ---------------- */
+  const ST = { cat: "전체", q: "", sort: "asc", limit: STOCK_STEP };
+  const STOCK_CATS = ["전체", "로드", "MTB", "하이브리드", "여성용", "아동용", "주니어", "접이식", "전기자전거", "픽시", "기타"];
+
+  function stockEntries() {
+    const q = ST.q.trim().toLowerCase();
+    const list = INV.map((it, i) => ({ it: it, i: i })).filter((e) => {
+      const it = e.it;
+      if (ST.cat !== "전체" && it.cat !== ST.cat) return false;
+      if (!q) return true;
+      const hay = (it.brand + " " + it.name + " " + it.color + " " + it.size + " " + it.year + " " + it.frame + " " + it.drive + " " + it.brake).toLowerCase();
+      return hay.indexOf(q) >= 0;
+    });
+    if (ST.sort === "asc") list.sort((a, b) => (a.it.price || 9e9) - (b.it.price || 9e9));
+    else if (ST.sort === "desc") list.sort((a, b) => (b.it.price || 0) - (a.it.price || 0));
+    else list.sort((a, b) => (a.it.brand + a.it.name).localeCompare(b.it.brand + b.it.name, "ko"));
+    return list;
+  }
+
+  function stockCardHTML(e, badgeLabel) {
+    const it = e.it;
+    const badge = it.status === "보유"
+      ? '<span class="badge hold">' + esc(badgeLabel || "보유") + "</span>"
+      : '<span class="badge neutral">' + esc(it.status) + "</span>";
+    let h = '<div class="card">';
+    h += '<div class="flex between center gap8"><div style="min-width:0">' +
+      '<span class="brandline">' + esc(it.brand || "브랜드 미기재") + (it.year ? " · " + esc(it.year) : "") + "</span>" +
+      '<b style="font-size:15px;display:block;line-height:1.3">' + esc(it.name) + "</b></div>" + badge + "</div>";
+    const meta = [it.cat, it.color, it.size ? it.size + " 사이즈" : ""].filter(Boolean).join(" · ");
+    if (meta) h += '<div class="tiny muted mt4">' + esc(meta) + "</div>";
+    h += '<div class="stock-price mt8">' + wonText(it.price) + "</div>";
+    const rows = [];
+    if (it.frame) rows.push(["프레임", it.frame]);
+    if (it.drive) rows.push(["변속", it.drive]);
+    if (it.brake) rows.push(["브레이크", it.brake]);
+    if (it.weight) rows.push(["무게", it.weight]);
+    if (it.height) rows.push(["권장 키", it.height]);
+    if (it.extra) rows.push(["구동·배터리", it.extra]);
+    if (rows.length) {
+      h += '<div class="mt8">' + rows.map((r) => '<div class="kv"><span class="k">' + r[0] + '</span><span class="v">' + esc(r[1]) + "</span></div>").join("") + "</div>";
+    }
+    const label = (it.brand ? it.brand + " " : "") + it.name + (it.color ? " " + it.color : "");
+    h += '<div class="flex gap6 wrap mt10">' +
+      (phoneDigits() ? '<a class="btn btn-dark btn-sm" href="tel:' + esc(phoneDigits()) + '">' + ic("phone") + "전화</a>" : "") +
+      '<a class="btn btn-lime btn-sm" href="' + esc(inqHref(label)) + '">' + ic("search") + "이 모델 문의</a>" +
+      "</div></div>";
+    return h;
+  }
+
+  function pageStock() {
+    const all = stockEntries();
+    const shown = all.slice(0, ST.limit);
+    const hold = all.filter((e) => e.it.status === "보유").length;
+    let h = pageHead("보유 재고", "유명바이크 매장 재고 · " + all.length + "대", "stock");
+    h += '<div class="card">' +
+      '<input id="stockSearch" type="text" placeholder="모델·브랜드·색상 검색 (예: 아팔란치아, 380)" value="' + esc(ST.q) + '">' +
+      '<div class="chips mt10">' + STOCK_CATS.map((c) => '<button class="chip' + (ST.cat === c ? " active" : "") + '" data-scat="' + esc(c) + '">' + esc(c) + "</button>").join("") + "</div>" +
+      '<div class="flex between center mt10"><div class="tiny muted">' + all.length + "대 · 보유 " + hold + "대</div>" +
+      '<select id="stockSort" style="width:auto;font-size:12px;padding:6px 10px">' +
+      '<option value="asc"' + (ST.sort === "asc" ? " selected" : "") + ">가격 낮은 순</option>" +
+      '<option value="desc"' + (ST.sort === "desc" ? " selected" : "") + ">가격 높은 순</option>" +
+      '<option value="name"' + (ST.sort === "name" ? " selected" : "") + ">이름 순</option>" +
+      "</select></div></div>";
+    if (!all.length) {
+      h += '<div class="note mt12">' + ic("alert") + "<div>조건에 맞는 재고가 없습니다. 카테고리나 검색어를 바꿔보세요.</div></div>";
+    } else {
+      h += '<div class="list mt12" id="stockList">' + shown.map((e) => stockCardHTML(e)).join("") + "</div>";
+      if (all.length > shown.length) {
+        const rest = all.length - shown.length;
+        h += '<button class="btn btn-light btn-block mt12" type="button" data-act="stock-more">' + ic("plus") +
+          '<span id="stockMoreLabel">더 보기 (' + Math.min(STOCK_STEP, rest) + "대)</span></button>";
+      }
+    }
+    h += '<div class="note info mt12">' + ic("wallet") + "<div>표시 가격은 매장 판매가입니다. 재고·사이즈는 매일 달라지니 방문 전 전화로 확인해 주세요.</div></div>";
+    return h;
+  }
+  function bindStock() {
+    bindCommon();
+    const s = $("#stockSearch");
+    if (s) {
+      s.addEventListener("input", () => {
+        ST.q = s.value;
+        ST.limit = STOCK_STEP;
+        const all = stockEntries();
+        const list = $("#stockList");
+        if (list) list.innerHTML = all.slice(0, ST.limit).map((e) => stockCardHTML(e)).join("");
+        const more = document.querySelector('[data-act="stock-more"]');
+        if (more) more.parentNode.removeChild(more);
+        if (all.length > ST.limit) {
+          const wrap = $("#stockList");
+          if (wrap) wrap.insertAdjacentHTML("afterend", '<button class="btn btn-light btn-block mt12" type="button" data-act="stock-more">' + ic("plus") + '<span id="stockMoreLabel">더 보기 (' + Math.min(STOCK_STEP, all.length - ST.limit) + "대)</span></button>");
+        }
+      });
+    }
+    document.querySelectorAll("[data-scat]").forEach((b) => {
+      b.addEventListener("click", () => {
+        ST.cat = b.getAttribute("data-scat");
+        ST.limit = STOCK_STEP;
+        render();
+      });
+    });
+    const sort = $("#stockSort");
+    if (sort) sort.addEventListener("change", () => { ST.sort = sort.value; ST.limit = STOCK_STEP; render(); });
+  }
+
+  /* ---------------- 비교: 매장 보유에서 고르기 ---------------- */
+  function pickShopBikeSheet(slot) {
+    const html = '<input id="pickQ" type="text" placeholder="모델·브랜드 검색">' +
+      '<div class="tiny muted mt6">매장 보유 ' + INV.length + '대 · 눌러서 비교표에 넣기</div>' +
+      '<div id="pickList" class="list mt10" style="max-height:50vh;overflow:auto">' + pickListHTML("") + "</div>";
+    openSheet("매장 보유에서 고르기", html);
+    const q = $("#pickQ");
+    if (q) q.addEventListener("input", () => { $("#pickList").innerHTML = pickListHTML(q.value); });
+    const list = $("#pickList");
+    if (list) {
+      list.addEventListener("click", (ev) => {
+        const b = ev.target.closest("[data-i]");
+        if (!b) return;
+        CMP[slot] = "shop:" + b.getAttribute("data-i");
+        closeSheet();
+        render();
+        toast("비교표에 매장 보유 모델을 넣었습니다.");
+      });
+    }
+  }
+  function pickListHTML(q) {
+    q = String(q || "").trim().toLowerCase();
+    const list = INV.map((it, i) => ({ it: it, i: i })).filter((e) => {
+      if (!q) return true;
+      return (e.it.brand + e.it.name + e.it.color).toLowerCase().indexOf(q) >= 0;
+    }).slice(0, 60);
+    if (!list.length) return '<div class="tiny muted">검색 결과가 없습니다.</div>';
+    return list.map((e) => '<div class="item clickable" data-i="' + e.i + '"><div class="main"><strong>' +
+      esc((e.it.brand ? e.it.brand + " " : "") + e.it.name) + "</strong><span>" +
+      esc([e.it.cat, e.it.color, e.it.size, wonText(e.it.price)].filter(Boolean).join(" · ")) + "</span></div>" +
+      '<span class="badge neutral">' + esc(e.it.status) + "</span></div>").join("");
+  }
+
+  /* ---------------- 문의 · 예약 접수 ---------------- */
+  const INQ = { kind: "구매 상담", model: "", sent: null, busy: false };
+  const INQ_KINDS = ["구매 상담", "정비 예약", "부품 문의", "기타"];
+
+  function inqSummaryHTML() {
+    const s = INQ.sent || {};
+    const rows = [["구분", s.kind || ""], ["이름", s.name || ""], ["연락처", s.phone || ""], ["모델·항목", s.model || "-"], ["내용", s.memo || "-"]];
+    return rows.map((r) => '<div class="kv"><span class="k">' + r[0] + '</span><span class="v">' + esc(r[1]) + "</span></div>").join("");
+  }
+
+  function pageInquiry() {
+    let h = pageHead("문의 · 예약", "매장에 바로 전달됩니다", "inquiry");
+    if (INQ.sent) {
+      h += '<div class="card"><div class="card-title"><span class="dot"></span>접수 완료</div>' +
+        '<div class="small muted mt8 mb8">접수 시각 ' + esc(INQ.sent.at) + " · 매장에서 확인 후 연락드립니다.</div>" +
+        inqSummaryHTML() +
+        '<div class="flex gap6 wrap mt12">' +
+        (phoneDigits() ? '<a class="btn btn-dark btn-sm" href="tel:' + esc(phoneDigits()) + '">' + ic("phone") + "전화로 바로 문의</a>" : "") +
+        '<button class="btn btn-light btn-sm" type="button" data-act="inq-reset">새 문의 작성</button></div></div>';
+      h += '<div class="note mt12">' + ic("shield") + "<div>남겨주신 이름·연락처는 매장 응대 목적으로만 쓰입니다.</div></div>";
+      return h;
+    }
+    h += '<div class="card">' +
+      '<div class="field"><label>구분</label><select id="inqKind">' +
+      INQ_KINDS.map((k) => '<option' + (INQ.kind === k ? " selected" : "") + ">" + esc(k) + "</option>").join("") + "</select></div>" +
+      '<div class="row"><div class="field"><label>이름</label><input id="inqName" type="text" placeholder="홍길동" autocomplete="name"></div>' +
+      '<div class="field"><label>연락처</label><input id="inqPhone" type="tel" placeholder="010-0000-0000" inputmode="tel" autocomplete="tel"></div></div>' +
+      '<div class="field"><label>모델 · 항목</label><input id="inqModel" type="text" placeholder="예: 삼천리 아팔란치아R16 / 변속기 세팅" value="' + esc(INQ.model) + '"></div>' +
+      '<div class="field" style="margin-bottom:0"><label>내용</label><textarea id="inqMemo" rows="4" placeholder="키·예산·증상·방문 가능 시간 등을 적어주세요"></textarea></div>' +
+      "</div>";
+    h += '<div class="mt12">' +
+      (SHOP_API
+        ? '<button class="btn btn-lime btn-block" type="button" data-act="inq-send">' + ic("check") + "문의 접수하기</button>"
+        : '<div class="note">' + ic("alert") + "<div>앱 접수는 <b>시트 연동 후</b> 사용할 수 있습니다. 지금은 아래 문자·전화로 보내주세요.</div></div>") +
+      (phoneDigits() ? '<button class="btn btn-light btn-block mt8" type="button" data-act="inq-sms">' + ic("copy") + "적은 내용을 문자로 보내기</button>" : "") +
+      (phoneDigits() ? '<a class="btn btn-dark btn-block mt8" href="tel:' + esc(phoneDigits()) + '">' + ic("phone") + esc(STORE_CFG.phone) + " 전화</a>" : "") +
+      "</div>";
+    h += '<div class="note info mt12">' + ic("shield") + "<div>남긴 내용은 매장 시트(앱접수)에만 쌓이고 앱 화면에는 공개되지 않습니다.</div></div>";
+    return h;
+  }
+  function bindInquiry() {
+    bindCommon();
+    const kind = $("#inqKind");
+    if (kind) kind.addEventListener("change", () => { INQ.kind = kind.value; });
+    const model = $("#inqModel");
+    if (model) model.addEventListener("input", () => { INQ.model = model.value; });
+  }
+  function submitInquiry() {
+    const val = (sel) => { const el = $(sel); return el ? String(el.value || "").trim() : ""; };
+    const payload = {
+      "구분": val("#inqKind") || INQ.kind,
+      "고객명": val("#inqName"),
+      "연락처": val("#inqPhone"),
+      "선택모델_항목": val("#inqModel"),
+      "내용": val("#inqMemo")
+    };
+    if (!payload["고객명"] || !payload["연락처"]) { toast("이름과 연락처를 적어주세요."); return; }
+    if (!payload["내용"] && !payload["선택모델_항목"]) { toast("문의 내용을 한 줄이라도 적어주세요."); return; }
+    if (!SHOP_API) { toast("시트 연동 후 사용할 수 있습니다. 문자로 문의해 주세요."); return; }
+    const btn = document.querySelector('[data-act="inq-send"]');
+    if (btn) { btn.disabled = true; btn.style.opacity = ".6"; }
+    fetch(SHOP_API, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d || !d.ok) throw new Error("fail");
+        INQ.sent = {
+          at: new Date().toLocaleString("ko-KR"),
+          kind: payload["구분"], name: payload["고객명"], phone: payload["연락처"],
+          model: payload["선택모델_항목"], memo: payload["내용"]
+        };
+        INQ.model = "";
+        render();
+        toast("문의를 접수했습니다.");
+      })
+      .catch(() => {
+        if (btn) { btn.disabled = false; btn.style.opacity = ""; }
+        toast("전송에 실패했습니다. 전화·문자로 문의해 주세요.");
+      });
+  }
+
+  /* ---------------- 출고·점검 체크리스트 ---------------- */
+  const CHK_KEY = "shopcheck.v1";
+  const CHK_TOTAL = SHOP_CHECK.reduce((a, g) => a + g.items.length, 0);
+
+  function loadChk() { const v = lsGet(CHK_KEY, []); return Array.isArray(v) ? v : []; }
+  function saveChk(v) { lsSet(CHK_KEY, v); }
+
+  function checklistHTML() {
+    const done = loadChk();
+    return SHOP_CHECK.map((g, gi) =>
+      '<div class="chk-group"><div class="chk-head">' + esc(g.g) + "</div>" +
+      g.items.map((it, ii) => {
+        const id = gi + "-" + ii;
+        return '<label class="chk-item"><input type="checkbox" data-chk="' + id + '"' + (done.indexOf(id) >= 0 ? " checked" : "") + "><span>" + esc(it) + "</span></label>";
+      }).join("") + "</div>"
+    ).join("");
+  }
+  function chkProgress() {
+    const done = loadChk().filter((id) => {
+      const p = String(id).split("-");
+      const g = SHOP_CHECK[Number(p[0])];
+      return g && g.items[Number(p[1])] !== undefined;
+    });
+    return done.length;
+  }
+  function updateChkProgress() {
+    const el = $("#chkProg");
+    if (el) el.textContent = chkProgress() + " / " + CHK_TOTAL;
+  }
+
   /* ---------------- 비교 ---------------- */
   const CMP = { a: "contendar3", b: "domaneal2", c: "" };
   let customBike = null;
 
-  function bikeByID(id) { return BIKES.filter((b) => b.id === id)[0] || null; }
+  function bikeByID(id) {
+    if (String(id || "").indexOf("shop:") === 0) return shopToBike(Number(String(id).slice(5)));
+    return BIKES.filter((b) => b.id === id)[0] || null;
+  }
   function cmpBikes() {
     return [CMP.a, CMP.b, CMP.c].map(bikeByID).filter(Boolean).concat(customBike ? [customBike] : []);
   }
@@ -305,7 +676,7 @@
     const rows = [
       ["브랜드", (b) => esc(b.brand)],
       ["카테고리", (b) => esc(CAT_LABEL[b.cat] || b.cat)],
-      ["참고가", (b) => (b.price ? manwon(b.price) : "-")],
+      ["참고가", (b) => (b.priceText ? b.priceText : (b.price ? manwon(b.price) : "-"))],
       ["구동계", (b) => esc(b.groupset)],
       ["단수", (b) => (b.speeds ? b.speeds + "단" : "-")],
       ["프레임", (b) => esc(b.frame)],
@@ -318,7 +689,8 @@
     ];
     let h = '<div class="table-wrap"><table class="cmp"><thead><tr><th>항목</th>';
     list.forEach((b) => {
-      h += "<th><span class='brandline'>" + esc(b.brand) + "</span>" + esc(b.name) + "</th>";
+      h += "<th>" + (b.shop ? '<span class="badge hold">유명바이크 보유</span>' : "") +
+        "<span class='brandline'>" + esc(b.brand) + "</span>" + esc(b.name) + "</th>";
     });
     h += "</tr></thead><tbody>";
     rows.forEach((r) => {
@@ -330,6 +702,11 @@
       h += "</tr>";
     });
     h += "</tbody></table></div>";
+    const shopOnes = list.filter((b) => b.shop);
+    if (shopOnes.length) {
+      h += '<div class="flex wrap gap6 mt10">' + shopOnes.map((b) => '<a class="btn btn-lime btn-sm" href="' +
+        esc(inqHref(b.brand + " " + b.name)) + '">' + ic("phone") + " " + esc(b.name) + " 문의</a>").join("") + "</div>";
+    }
     return h;
   }
 
@@ -565,6 +942,7 @@
       { k: "upgrade", n: "업그레이드", d: "부품 호환성 검사", icon: "up" },
       { k: "weather", n: "라이딩 날씨", d: "기상청·에어코리아 연동", icon: "cloud" },
       { k: "store", n: "매장 위치", d: "지도 앱으로 길찾기", icon: "pin" },
+      { k: "stock", n: "매장 재고", d: "보유 " + INV.length + "대 · 가격·사이즈", icon: "bike" },
       { k: "contact", n: "매장 상담", d: "전화 · 문의 문구", icon: "phone" },
       { k: "manual", n: "정비 매뉴얼", d: "11가지 셀프 정비", icon: "book" }
     ];
@@ -591,7 +969,7 @@
         (missing.length > 3 ? " 외 " + (missing.length - 3) + "개" : "") + " — 설정에서 채우면 앱이 바로 살아납니다.</div></a>";
     }
 
-    h += '<section class="section"><div class="section-head"><h2>빠른 실행</h2><span class="more">11가지 기능</span></div><div class="grid-2">';
+    h += '<section class="section"><div class="section-head"><h2>빠른 실행</h2><span class="more">' + tiles.length + '가지 기능</span></div><div class="grid-2">';
     tiles.forEach((t, i) => {
       h += '<a class="tile" href="#/f/' + t.k + '"><span class="num">' + pad(i + 1) + '</span><span class="ico">' + ic(t.icon) + "</span><strong>" + t.n + "</strong><span>" + t.d + "</span></a>";
     });
@@ -639,6 +1017,7 @@
       featureRow("pressure", "gauge", "공기압 안내", "타이어 폭·체중·노면으로 앞/뒤 PSI 계산") +
       featureRow("compare", "compare", "자전거 비교", "최대 3대 + 내 자전거까지 나란히") +
       featureRow("recommend", "route", "자전거 추천", "용도·예산·키로 후보와 프레임 사이즈") +
+      featureRow("stock", "bike", "매장 보유 재고", INV.length + "대 · 가격·사이즈·바로 문의") +
       featureRow("upgrade", "up", "업그레이드 추천", "구동계·프리허브·BB·브레이크 호환성") +
       "</div>" +
       '<div class="section"><div class="section-head"><h2>업그레이드 우선순위</h2></div>' +
@@ -669,6 +1048,17 @@
       h += '<div class="note mt12">' + ic("phone") + "<div>지도 버튼을 표시할 수 없어요. 매장 전화로 문의해 주시면 위치를 안내해 드립니다.</div></div>";
     }
     h += "</div>";
+
+    h += '<div class="card"><div class="card-title"><span class="dot"></span>정비 공임표</div>' +
+      '<div class="tiny muted mt8 mb8">작업별 공임입니다. 부품값은 별도입니다.</div>' +
+      '<div class="table-wrap" style="border:0"><table class="cmp" style="min-width:0"><thead><tr><th>작업</th><th>공임</th></tr></thead><tbody>' +
+      FEE.map((f) => "<tr><td><b>" + esc(f.item) + "</b><div class='tiny muted'>" + esc(f.note) + (f.time ? " · " + esc(f.time) : "") + "</div></td><td class='nowrap'>" + (f.fee ? f.fee.toLocaleString("ko-KR") + "원" : "매장 문의") + "</td></tr>").join("") +
+      "</tbody></table></div></div>";
+
+    h += '<div class="card"><div class="card-title"><span class="dot"></span>문의 · 예약 접수</div>' +
+      '<div class="small muted mt8 mb12">모델·증상을 적어 보내시면 매장에서 확인 후 연락드립니다.</div>' +
+      '<a class="btn btn-dark btn-block" href="#/f/inquiry">' + ic("copy") + "문의 · 예약 남기기</a>" +
+      '<a class="btn btn-light btn-block mt8" href="#/f/stock">' + ic("bike") + "보유 재고 " + INV.length + "대 보기</a></div>";
 
     h += '<div class="card"><div class="card-title"><span class="dot"></span>상담 연결</div>' +
       '<div class="small muted mt8 mb12">매장 전화로 바로 연결합니다. 아래 문의 문구를 복사해 문자로 보내시면 상담이 빠릅니다.</div>' +
@@ -940,18 +1330,30 @@
 
   /* ---------------- 화면: 비교 ---------------- */
   function pageCompare() {
-    const opts = (sel) => '<option value="">선택 안 함</option>' + BIKES.map((b) => '<option value="' + b.id + '"' + (sel === b.id ? " selected" : "") + ">" + esc(b.brand + " " + b.name) + "</option>").join("");
+    const opts = (sel) => {
+      let head = '<option value="">선택 안 함</option>';
+      if (sel && String(sel).indexOf("shop:") === 0) {
+        const sb = shopToBike(Number(String(sel).slice(5)));
+        if (sb) head += '<option value="' + esc(sel) + '" selected>매장 보유 · ' + esc(sb.brand + " " + sb.name) + "</option>";
+      }
+      return head + BIKES.map((b) => '<option value="' + b.id + '"' + (sel === b.id ? " selected" : "") + ">" + esc(b.brand + " " + b.name) + "</option>").join("");
+    };
     let h = pageHead("자전거 비교", "최대 3대 + 내 자전거", "compare");
     h += '<div class="card">';
     [["a", "A"], ["b", "B"], ["c", "C"]].forEach((x) => {
       h += '<div class="field"><label>' + x[1] + " 자전거</label><select data-cmp=\"" + x[0] + '">' + opts(CMP[x[0]]) + "</select></div>";
     });
-    h += '<button class="btn btn-light btn-sm" data-act="custom-bike">' + ic("plus") + (customBike ? "내 자전거 수정" : "내 자전거 직접 입력") + "</button></div>";
+    h += '<div class="flex wrap gap6 mt4"><button class="btn btn-light btn-sm" data-act="custom-bike">' + ic("plus") + (customBike ? "내 자전거 수정" : "내 자전거 직접 입력") + "</button>" +
+      [["a", "A"], ["b", "B"], ["c", "C"]].map((x) => '<button class="btn btn-light btn-sm" type="button" data-pick="' + x[0] + '">' + ic("bike") + x[1] + " 보유 재고</button>").join("") + "</div></div>";
     h += '<div class="mt12" id="cmpOut">' + cmpTableHTML() + "</div>";
     h += '<div class="section"><div class="note info">' + ic("wallet") + "<div>가격은 <b>참고 시세</b>입니다. 같은 모델도 연식·시즌·매장에 따라 다르니 실제 구매 전 매장에 확인하세요.</div></div></div>";
     return h;
   }
   function bindCompare() {
+    bindCommon();
+    document.querySelectorAll("[data-pick]").forEach((b) => {
+      b.addEventListener("click", () => pickShopBikeSheet(b.getAttribute("data-pick")));
+    });
     document.querySelectorAll("[data-cmp]").forEach((sel) => {
       sel.addEventListener("change", () => {
         CMP[sel.getAttribute("data-cmp")] = sel.value;
@@ -1021,7 +1423,38 @@
       h += '<div class="note info mt12">' + ic("wallet") + "<div>같은 가격대라면 <b>구동계 등급</b>보다 <b>프레임·휠·타이어</b>가 체감에 더 큽니다. 예산의 60~70%를 프레임에 쓰는 편이 오래 만족합니다.</div></div>";
     }
     h += "</div>";
+
+    const matches = recommendShopList();
+    h += '<div class="section"><div class="section-head"><h2>매장 보유 재고</h2><a class="more" href="#/f/stock">전체 ' + INV.length + "대</a></div>";
+    if (!matches.length) {
+      h += '<div class="note">' + ic("alert") + "<div>조건에 맞는 매장 재고가 없습니다. 예산이나 용도를 바꾸거나 매장으로 문의해 주세요.</div></div>";
+    } else {
+      h += '<div class="tiny muted mb8">지금 매장에 있는 ' + matches.length + "대 중 " + Math.min(4, matches.length) + "대입니다. 사이즈는 키 기준으로 걸렀습니다.</div>";
+      h += '<div class="list">' + matches.slice(0, 4).map((e) => stockCardHTML(e, "유명바이크 보유")).join("") + "</div>";
+    }
+    h += "</div>";
     return h;
+  }
+  function recommendShopList() {
+    const map = {
+      commute: ["하이브리드", "접이식", "여성용"],
+      road: ["로드"],
+      mtb: ["MTB"],
+      life: ["하이브리드", "여성용", "아동용", "주니어"],
+      gravel: ["로드", "MTB"]
+    };
+    const cats = map[RC.purpose] || ["하이브리드"];
+    const b = RC.budget;
+    const lo = b >= 300 ? 3000000 : b >= 200 ? 2000000 : b >= 100 ? 1000000 : b >= 50 ? 500000 : 0;
+    const hi = b >= 300 ? 999999999 : b >= 200 ? 3000000 : b >= 100 ? 2000000 : b >= 50 ? 1000000 : 500000;
+    const list = INV.map((it, i) => ({ it: it, i: i })).filter((e) => {
+      const it = e.it;
+      if (cats.indexOf(it.cat) < 0) return false;
+      if (it.price && (it.price < lo || it.price > hi)) return false;
+      return heightOK(RC.height, it.height);
+    });
+    list.sort((x, y) => ((x.it.price || 9e9) - (y.it.price || 9e9)));
+    return list;
   }
   function bindRecommend() {
     $("#rcPurpose").addEventListener("click", (e) => {
@@ -1171,7 +1604,11 @@
 
   /* ---------------- 화면: 매뉴얼 ---------------- */
   function pageManual() {
-    let h = pageHead("정비 매뉴얼", "11가지 셀프 정비 · 증상별 해결", "manual");
+    let h = pageHead("정비 매뉴얼", "출고 점검 · 11가지 셀프 정비", "manual");
+    h += '<div class="section" style="margin-top:0"><div class="section-head"><h2>유명바이크 출고·점검 체크리스트</h2><span class="more" id="chkProg">0 / ' + CHK_TOTAL + '</span></div>' +
+      '<div class="card"><div class="tiny muted mb10">출고 전·정비 후 매장에서 그대로 확인하는 기준입니다. 체크 상태는 이 기기에만 저장됩니다.</div>' +
+      checklistHTML() +
+      '<div class="flex gap6 mt10"><button class="btn btn-light btn-sm" type="button" data-act="chk-reset">' + ic("trash") + "체크 초기화</button></div></div></div>";
     h += '<div class="card"><input id="manualSearch" type="text" placeholder="증상으로 찾기 (예: 변속, 소리, 펑크)">' +
       '<div class="tiny muted mt8">제목·증상·단계 설명에서 검색합니다.</div></div>';
     h += '<div class="mt12" id="manualList">' + manualListHTML("") + "</div>";
@@ -1214,6 +1651,8 @@
     groupset: { render: pageGroupset, bind: bindGroupset },
     compare: { render: pageCompare, bind: bindCompare },
     recommend: { render: pageRecommend, bind: bindRecommend },
+    stock: { render: pageStock, bind: bindStock },
+    inquiry: { render: pageInquiry, bind: bindInquiry },
     upgrade: { render: pageUpgrade, bind: bindUpgrade },
     weather: { render: pageWeather, bind: bindWeather },
     store: { render: pageStoreFeature, bind: bindCommon },
@@ -1225,13 +1664,22 @@
   function render() {
     const raw = location.hash.replace(/^#\/?/, "");
     const parts = raw.split("/").filter(Boolean);
-    let html = "", tabKey = "home", bindFn = null;
+    let html = "", tabKey = "home", bindFn = null, fkey = "";
 
-    if (parts[0] === "f" && FEATURES[parts[1]]) {
-      const f = FEATURES[parts[1]];
+    if (parts[0] === "f" && FEATURES[(parts[1] || "").split("?")[0]]) {
+      const seg = parts[1].split("?");
+      fkey = seg[0];
+      const qs = seg[1] || "";
+      if (fkey === "inquiry" && qs) {
+        qs.split("&").forEach((kv) => {
+          const p = kv.split("=");
+          if (p[0] === "m") { INQ.model = decodeURIComponent((p[1] || "").replace(/\+/g, " ")); INQ.sent = null; }
+        });
+      }
+      const f = FEATURES[fkey];
       html = f.render();
       bindFn = f.bind;
-      tabKey = { check: "store", pressure: "calc", brands: "db", groupset: "db", compare: "calc", recommend: "calc", upgrade: "calc", weather: "store", store: "store", contact: "store", manual: "db" }[parts[1]] || "home";
+      tabKey = { check: "store", pressure: "calc", brands: "db", groupset: "db", compare: "calc", recommend: "calc", stock: "calc", upgrade: "calc", weather: "store", store: "store", contact: "store", inquiry: "store", manual: "db" }[fkey] || "home";
     } else if (parts[0] === "tab" && TABS[parts[1]]) {
       html = TABS[parts[1]]();
       tabKey = parts[1];
@@ -1248,10 +1696,10 @@
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.getAttribute("data-tab") === tabKey));
     try { bindCommon(); } catch (e) { console.error(e); }
     if (bindFn) { try { bindFn(); } catch (e) { console.error(e); } }
-    document.title = (parts[0] === "f" ? (FEATURE_TITLES[parts[1]] || "YMBike") + " · YMBike" : "YMBike — 자전거 종합 관리 & 가이드");
+    document.title = (fkey ? (FEATURE_TITLES[fkey] || "YMBike") + " · YMBike" : "YMBike — 자전거 종합 관리 & 가이드");
     if (parts[1] === "weather") { const box = $("#weatherLive"); if (box) loadWeather(); }
   }
-  const FEATURE_TITLES = { check: "점검 알림", pressure: "공기압", brands: "브랜드", groupset: "구동계", compare: "비교", recommend: "추천", upgrade: "업그레이드", weather: "라이딩 날씨", store: "매장 위치", contact: "상담", manual: "정비 매뉴얼" };
+  const FEATURE_TITLES = { check: "점검 알림", pressure: "공기압", brands: "브랜드", groupset: "구동계", compare: "비교", recommend: "추천", stock: "보유 재고", inquiry: "문의·예약", upgrade: "업그레이드", weather: "라이딩 날씨", store: "매장 위치", contact: "상담", manual: "정비 매뉴얼" };
 
   /* ---------------- 이벤트 바인딩 ---------------- */
   function bindCommon() {
@@ -1271,6 +1719,34 @@
         if (act === "copy-addr") copyText(STORE_CFG.address || "", "주소를 복사했습니다.");
         if (act === "copy-template") copyText("안녕하세요. 자전거 정비 문의드립니다. 모델은 ( ), 증상은 ( )입니다. 방문 가능한 시간 알려주시면 맞춰 가겠습니다.", "문구를 복사했습니다.");
         if (act === "custom-bike") { e.preventDefault(); customBikeSheet(); }
+        if (act === "stock-more") {
+          e.preventDefault();
+          ST.limit += STOCK_STEP;
+          const all = stockEntries();
+          const listEl = $("#stockList");
+          if (listEl) listEl.innerHTML = all.slice(0, ST.limit).map((x) => stockCardHTML(x)).join("");
+          const rest = all.length - Math.min(ST.limit, all.length);
+          if (rest <= 0) { if (el.parentNode) el.parentNode.removeChild(el); }
+          else { const lb = $("#stockMoreLabel"); if (lb) lb.textContent = "더 보기 (" + Math.min(STOCK_STEP, rest) + "대)"; }
+        }
+        if (act === "inq-send") { e.preventDefault(); submitInquiry(); }
+        if (act === "inq-sms") {
+          e.preventDefault();
+          const val = (sel) => { const el = $(sel); return el ? String(el.value || "").trim() : ""; };
+          const body = "[유명바이크 " + (val("#inqKind") || "문의") + "] " +
+            (val("#inqModel") ? val("#inqModel") + " / " : "") + (val("#inqMemo") || "") +
+            (val("#inqName") ? " - " + val("#inqName") : "") + (val("#inqPhone") ? " " + val("#inqPhone") : "");
+          const href = smsHref(body);
+          if (href) window.location.href = href;
+        }
+        if (act === "inq-reset") { e.preventDefault(); INQ.sent = null; INQ.model = ""; render(); }
+        if (act === "chk-reset") {
+          e.preventDefault();
+          saveChk([]);
+          document.querySelectorAll("[data-chk]").forEach((c) => { c.checked = false; });
+          updateChkProgress();
+          toast("체크를 초기화했습니다.");
+        }
         if (act === "wx-refresh") loadWeather();
       });
     });
@@ -1281,6 +1757,20 @@
     bindCommon();
     const s = $("#manualSearch");
     if (s) s.addEventListener("input", () => { $("#manualList").innerHTML = manualListHTML(s.value); });
+    const box = $("#view");
+    if (box && !box._chkBound) {
+      box._chkBound = true;
+      box.addEventListener("change", (e) => {
+        const cb = e.target.closest("[data-chk]");
+        if (!cb) return;
+        const cur = loadChk();
+        const id = cb.getAttribute("data-chk");
+        const next = cb.checked ? cur.filter((x) => x !== id).concat([id]) : cur.filter((x) => x !== id);
+        saveChk(next);
+        updateChkProgress();
+      });
+    }
+    updateChkProgress();
   }
   function bindCheck() {
     bindCommon();
@@ -1400,6 +1890,7 @@
 
   /* ---------------- 시작 ---------------- */
   window.addEventListener("hashchange", render);
+  fetchLiveShop();
   if (!location.hash) location.replace("#/home");
   render();
   setTimeout(dailyNotify, 1500);

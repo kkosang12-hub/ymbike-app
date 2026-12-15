@@ -344,7 +344,7 @@ table.cmp td b{font-weight:800}
 
 /* ---------- 유틸 ---------- */
 .mt4{margin-top:4px}.mt8{margin-top:8px}.mt12{margin-top:12px}.mt16{margin-top:16px}.mt24{margin-top:24px}
-.mb8{margin-bottom:8px}.mb12{margin-bottom:12px}
+.mb8{margin-bottom:8px}.mb10{margin-bottom:10px}.mb12{margin-bottom:12px}
 .flex{display:flex}.between{justify-content:space-between}.center{align-items:center}
 .gap6{gap:6px}.gap10{gap:10px}
 .wrap{flex-wrap:wrap}
@@ -368,3 +368,15 @@ table.cmp td b{font-weight:800}
 @media (prefers-reduced-motion:reduce){
   *{animation:none!important; transition:none!important}
 }
+
+/* ---- 매장 보유 재고 / 출고 점검 체크리스트 ---- */
+.badge.hold{background:#eef7d8; color:#3f6212; border:1px solid #cfe89a; font-weight:800}
+.stock-price{font-size:17px; font-weight:900; letter-spacing:-.02em; color:var(--ink)}
+.chk-group{margin-bottom:10px}
+.chk-head{font-size:12px; font-weight:850; color:var(--lime-dark); letter-spacing:.02em; margin:0 0 4px; padding-top:10px; border-top:1px solid var(--line-2)}
+.chk-group:first-child .chk-head{border-top:0; padding-top:0}
+.chk-item{display:flex; align-items:flex-start; gap:9px; padding:7px 0; font-size:13px; line-height:1.45; color:var(--ink-2); border-bottom:1px dashed var(--line)}
+.chk-group .chk-item:last-child{border-bottom:0}
+.chk-item input{width:17px; height:17px; flex:none; margin:1px 0 0; accent-color:#84cc16}
+.chk-item input:checked + span{color:var(--muted-2); text-decoration:line-through}
+.mt6{margin-top:6px}.mt10{margin-top:10px}.gap8{gap:8px}
