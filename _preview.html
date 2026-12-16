@@ -30,7 +30,12 @@
   document.getElementById("cap").textContent = w + " × " + h + " · " + route + " · fs " + fs + (y ? " · scroll " + y : "");
   f.addEventListener("load", function () {
     var win = f.contentWindow;
-    setTimeout(function () { try { win.scrollTo(0, y); } catch (e) {} }, 1400);
+    var tries = 0;
+    var iv = setInterval(function () {
+      tries += 1;
+      try { win.scrollTo(0, y); } catch (e) {}
+      if (tries > 20 || (y === 0 && tries > 3)) clearInterval(iv);
+    }, 400);
   });
 </script>
 </body>
