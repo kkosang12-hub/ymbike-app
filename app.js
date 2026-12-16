@@ -1882,6 +1882,8 @@
       b.rides = (b.rides || []).concat([{ at: todayISO(), km: km, min: min }]).slice(-30);
       saveBike(b);
     }
+    /* 점검 알림의 주행거리(km 기준 항목)에도 같은 거리를 더합니다 */
+    try { setOdo(Math.round((getOdo() + km) * 10) / 10); } catch (e) {}
     RIDE.saved = { km: km, min: min, avg: avg, bike: b ? bikeName(b) : "", total: b ? b.km : 0 };
     RIDE.dist = 0;
     if (!silent) {
@@ -2145,6 +2147,13 @@
 
   /* ---------------- 화면: 탭 ---------------- */
   function profileChipHTML() {
+    const gb = activeBike();
+    if (gb) {
+      return '<a class="profile-chip" href="#/f/garage"><span class="pc-ico">' + ic("bike") + "</span>" +
+        '<span class="pc-t"><b>' + esc(bikeName(gb)) + "</b><small>누적 " + fmtKm(gb.km) + "km" +
+        (gb.verified === "ym" ? " · 출고 인증" : " · 개인 차고") + "</small></span>" +
+        '<span class="pc-edit">내 차고</span></a>';
+    }
     const p = loadProfile();
     if (!p) return "";
     return '<a class="profile-chip" href="#/f/profile"><span class="pc-ico">' + ic("bike") + "</span>" +
