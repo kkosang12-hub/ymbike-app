@@ -21,10 +21,10 @@
   window.addEventListener("unhandledrejection", function (e) { put("REJECT: " + e.reason); });
   function done(tag){ put(tag + " ok — scripts executed"); }
 </script>
-<script src="./config.js?v=47" onerror="put('config.js load fail')"></script>
-<script src="./data.js?v=47"></script>
-<script src="./manual-data.js?v=47"></script>
-<script src="./app.js?v=47" onerror="put('app.js load fail')"></script>
+<script src="./config.js?v=48" onerror="put('config.js load fail')"></script>
+<script src="./data.js?v=48"></script>
+<script src="./manual-data.js?v=48"></script>
+<script src="./app.js?v=48" onerror="put('app.js load fail')"></script>
 <script>put("after app.js — #view children: " + document.getElementById("view").children.length); put("title: " + document.title);</script>
 </body>
 </html>

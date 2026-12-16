@@ -1029,13 +1029,20 @@ body.drawer-open{overflow:hidden}
 @media (min-width:900px){
   :root{--max:1080px}
   .cx-body{display:grid; grid-template-columns:minmax(0,430px) minmax(0,1fr); gap:26px; align-items:start}
-  .cx-body > .cx-card{display:block; position:sticky; top:78px}
-  .cx-body .cx-step{border-top:1px solid var(--line-2); border-right:0}
+  .cx-body > .cx-card{display:block}
+  .cx-body .cx-step{border-top:1px solid var(--line-2); border-right:0; padding:16px 18px 17px}
   .cx-body .cx-step:first-child{border-top:0}
+  .cx-body .cx-big > span{font-size:52px}
+  .cx-body .cx-select{height:46px}
   .res-sec{margin-top:2px}
   .bike-list{grid-template-columns:minmax(0,1fr)}
   .view{padding:26px 32px 34px}
   .tabbar{grid-template-columns:repeat(5,minmax(0,96px)); justify-content:center; gap:8px; padding:6px 12px calc(6px + env(safe-area-inset-bottom))}
+}
+
+/* 창이 충분히 높을 때만 컨피규레이터를 붙박이로 */
+@media (min-width:900px) and (min-height:880px){
+  .cx-body > .cx-card{position:sticky; top:78px}
 }
 
 @media (max-width:400px){
