@@ -1149,49 +1149,49 @@
     const brand = it.brand || "유명바이크";
     const name = nameClean(brand, it.model || "");
     const stock = stockLine(it);
+    /* "총 3대 (1층 1 · 복층 1)" → "총 3대 · 1층 1 · 복층 1" */
+    const stockFlat = stock ? stock.replace(/\s*\(/, " · ").replace(/\)$/, "") : "";
     const tags = String(it.fitMatchReason || "").split(/\s*·\s*/).filter(Boolean);
-    let h = '<div class="card sale-card">';
-    h += '<div class="sc-top"><div class="sc-t" style="min-width:0">' +
-      '<span class="brandline">' + esc(brand) + "</span>" +
-      '<b class="find-name">' + esc(name) + "</b></div>" +
-      '<div class="sc-price">' + esc(wonText(it.price)) + "</div></div>";
+    const meta = [];
+    if (it.size) meta.push("사이즈 " + it.size);
+    if (it.color) meta.push(it.color);
+    if (it.weight) meta.push(/kg/i.test(it.weight) ? it.weight : it.weight + " kg");
 
-    if (tags.length) {
-      h += '<div class="find-badges mt8">' + tags.slice(0, 4).map(function (r) {
-        return '<span class="fbadge">' + esc(r) + "</span>";
+    let h = '<article class="bike-card">';
+    h += '<div class="bc-top"><span class="bc-brand">' + esc(brand) + "</span>" +
+      '<div class="bc-price">' + (it.price
+        ? "<b>" + it.price.toLocaleString("ko-KR") + "</b><i>원</i>"
+        : '<b class="ask">매장 문의</b>') + "</div></div>";
+    h += '<h3 class="bc-name">' + esc(name) + "</h3>";
+
+    if (tags.length || meta.length) {
+      h += '<div class="bc-tags">' + tags.slice(0, 4).map(function (r) {
+        return '<span class="tg hit">' + ic("check") + esc(r) + "</span>";
+      }).join("") + meta.map(function (m) {
+        return '<span class="tg">' + esc(m) + "</span>";
       }).join("") + "</div>";
     }
 
-    const facts = [];
-    if (it.size) facts.push(["사이즈", it.size]);
-    if (it.color) facts.push(["색상", it.color]);
-    if (it.weight) facts.push(["무게", /kg/i.test(it.weight) ? it.weight : it.weight + "kg"]);
-    if (facts.length) {
-      h += '<div class="sc-facts">' + facts.map(function (f) {
-        return '<span class="sc-fact"><i>' + esc(f[0]) + "</i><b>" + esc(f[1]) + "</b></span>";
+    const specs = [];
+    if (it.drive) specs.push(["변속", it.drive]);
+    if (it.brake) specs.push(["브레이크", it.brake]);
+    if (it.frame) specs.push(["프레임", it.frame]);
+    if (it.recommendedHeight) specs.push(["권장 키", it.recommendedHeight]);
+    if (specs.length) {
+      h += '<div class="bc-specs">' + specs.slice(0, 4).map(function (s) {
+        return '<div class="sp"><span>' + esc(s[0]) + "</span><b>" + esc(s[1]) + "</b></div>";
       }).join("") + "</div>";
     }
 
-    h += stock
-      ? '<div class="sc-stock has">' + ic("box") + "<b>" + esc(stock) + "</b></div>"
-      : '<div class="sc-stock">' + ic("box") + "<span>매장 보유 · 위치별 수량은 직원 모드에서 표시</span></div>";
+    h += stockFlat
+      ? '<div class="bc-loc has">' + ic("box") + "<b>" + esc(stockFlat) + "</b></div>"
+      : '<div class="bc-loc">' + ic("box") + "<span>매장 보유 · 위치별 수량은 직원 모드에서</span></div>";
 
-    const rows = [];
-    if (it.drive) rows.push(["변속", it.drive]);
-    if (it.brake) rows.push(["브레이크", it.brake]);
-    if (it.frame) rows.push(["프레임", it.frame]);
-    if (it.recommendedHeight) rows.push(["권장 키", it.recommendedHeight]);
-    if (rows.length) {
-      h += '<div class="mt8">' + rows.slice(0, 4).map(function (r) {
-        return '<div class="kv"><span class="k">' + r[0] + '</span><span class="v">' + esc(r[1]) + "</span></div>";
-      }).join("") + "</div>";
-    }
-
-    h += '<div class="sc-acts">' +
-      '<a class="btn btn-lime sc-sale" href="' + esc(opsSaleHref(it)) + '" target="_blank" rel="noopener">' + ic("cart") + "바로 판매등록</a>" +
-      '<button class="btn btn-light btn-sm" type="button" data-act="find-cmp" data-i="' + idx + '">비교</button>' +
-      '<button class="btn btn-light btn-sm" type="button" data-act="find-copy" data-i="' + idx + '">스펙 복사</button>' +
-      "</div></div>";
+    h += '<div class="bc-acts">' +
+      '<a class="btn bc-sale" href="' + esc(opsSaleHref(it)) + '" target="_blank" rel="noopener">' + ic("cart") + "바로 판매등록</a>" +
+      '<button class="btn btn-ghostline" type="button" data-act="find-cmp" data-i="' + idx + '" aria-label="비교함에 담기">' + ic("compare") + '<span>비교</span></button>' +
+      '<button class="btn btn-ghostline" type="button" data-act="find-copy" data-i="' + idx + '" aria-label="스펙 복사">' + ic("copy") + '<span>복사</span></button>' +
+      "</div></article>";
     return h;
   }
 
@@ -1248,7 +1248,7 @@
     if (staffOn() && !FIND.staff) {
       h += '<div class="note warn mt8">' + ic("alert") + '<div>직원 토큰이 맞지 않아 <b>위치별 재고 수량</b>이 빠졌습니다. <a href="#/f/setup" style="text-decoration:underline">설정</a>에서 토큰을 확인하세요.</div></div>';
     }
-    h += '<div class="list">' + FIND.items.map(findCardHTML).join("") + "</div>";
+    h += '<div class="bike-list">' + FIND.items.map(findCardHTML).join("") + "</div>";
     if (FIND.total > FIND.items.length && FIND.items.length < 30) {
       h += '<button class="btn btn-light btn-block mt8" type="button" data-act="find-more">더 보기 · ' +
         (FIND.total > 30 ? 30 : FIND.total) + "대까지 표시</button>";
@@ -1341,6 +1341,9 @@
     return findBudget().label;
   }
 
+  /* 장르 칩 아이콘 — 칩이지만 아이콘은 조용하게 */
+  const GENRE_ICON = { all: "layers", road: "road", gravel: "gravel", mtb: "mtb", hybrid: "hybrid", folding: "fold", kids: "user", ebike: "speed" };
+
   function pageRecommend() {
     seedFinderFromProfile();
     prefillFinderFromQS();
@@ -1348,30 +1351,47 @@
     const ids = genreIds();
     const multi = ids.indexOf("all") < 0 && ids.length > 1;
 
-    let h = pageHead("매장 판매 상담", "손님 키 · 예산 · 장르로 바로 추천", "consult");
+    /* 헤더 — 브랜드 아이브로우 + 큰 제목 */
+    let h = '<div class="cx-head">' +
+      '<span class="eyebrow">Sales consult · YMBike</span>' +
+      '<h1>매장 판매 상담</h1>' +
+      '<p class="cx-sub">손님 키 · 예산 · 장르, 세 가지만 넣으면 매장 실재고에서 바로 찾습니다</p>' +
+      "</div>";
 
+    /* 실재고 연결 상태 — 살아 있는 시트 상태 필 */
     h += '<div class="sc-status"><span class="ss-dot"></span><span class="ss-t">매장 실재고에서 찾습니다</span>' +
       '<span class="ss-r">' + (staffOn()
         ? (FIND.staff ? "직원 모드 · 위치 표시" : "직원 모드 확인 중")
         : '<a href="#/f/setup">직원 모드 켜기</a>') + "</span></div>";
 
-    /* 1) 손님 키 — 슬라이더(85~205cm) + 드롭다운이 서로 맞춰 움직입니다 */
-    h += '<div class="card sc-step">' +
-      '<div class="sc-step-head"><span class="sc-no">1</span><b>손님 키</b><span class="sc-val" id="fhVal">' + RC.height + "cm</span></div>" +
-      '<input id="fpHeight" type="range" min="' + CONSULT_H.min + '" max="' + CONSULT_H.max + '" step="1" value="' + RC.height + '" aria-label="손님 키">' +
-      '<div class="sc-hrange tiny muted flex between mt4"><span>' + CONSULT_H.min + 'cm</span><span>' + CONSULT_H.max + 'cm</span></div>' +
-      '<select id="fpHeightSel" class="sc-height-sel mt8" aria-label="손님 키 선택">' + heightOptionsHTML() + "</select>" +
+    /* 바이크 컨피규레이터 — 3단계를 한 장의 카드에 */
+    h += '<div class="cx-card">';
+
+    /* 1) 손님 키 — 큰 수치 + 슬라이더 + 드롭다운이 서로 맞춰 움직입니다 */
+    h += '<div class="cx-step">' +
+      '<div class="cx-rowhead"><span class="cx-no">01</span><b>손님 키</b>' +
+      '<span class="cx-hint">' + CONSULT_H.min + "–" + CONSULT_H.max + " cm</span></div>" +
+      '<div class="cx-gauge">' +
+        '<div class="cx-big"><span id="fhVal">' + RC.height + '<i>cm</i></span></div>' +
+        '<div class="cx-slide">' +
+          '<input id="fpHeight" type="range" min="' + CONSULT_H.min + '" max="' + CONSULT_H.max + '" step="1" value="' + RC.height + '" aria-label="손님 키">' +
+          '<div class="cx-scale"><span>' + CONSULT_H.min + "</span><span>115</span><span>145</span><span>175</span><span>" + CONSULT_H.max + "</span></div>" +
+        "</div>" +
+      "</div>" +
+      '<select id="fpHeightSel" class="cx-select" aria-label="손님 키 선택">' + heightOptionsHTML() + "</select>" +
       "</div>";
 
-    /* 2) 선호 금액대 */
-    h += '<div class="card sc-step">' +
-      '<div class="sc-step-head"><span class="sc-no">2</span><b>선호 금액대</b><span class="sc-val">' + esc(budgetText()) + "</span></div>" +
-      '<div class="chips mt10" id="fpBudget">' + FIND_BUDGETS.map(function (x) {
+    /* 2) 선호 금액대 — 세그먼트 알약 */
+    h += '<div class="cx-step">' +
+      '<div class="cx-rowhead"><span class="cx-no">02</span><b>선호 금액대</b>' +
+      '<span class="cx-now" id="fpBudgetVal">' + esc(budgetText()) + "</span></div>" +
+      '<div class="cx-seg" id="fpBudget">' + FIND_BUDGETS.map(function (x) {
         return '<button class="chip' + (RC.budget === x.id ? " active" : "") + '" type="button" data-fbgt="' + x.id + '">' + esc(x.label) + "</button>";
       }).join("") + "</div>" +
-      '<details class="acc sc-acc"' + (RC.budget === "custom" ? " open" : "") + '><summary><span class="idx">+</span>' +
-      '<span class="t"><strong>직접 입력</strong><span>만원 단위로 최소·최대</span></span><span class="chev">' + ic("back") + "</span></summary>" +
-      '<div class="acc-body"><div class="row">' +
+      '<details class="cx-more"' + (RC.budget === "custom" ? " open" : "") + '><summary>' +
+      '<span class="cx-plus">' + ic("plus") + "</span><span class="cx-mt">직접 입력</span>" +
+      '<span class="cx-ms">만원 단위 최소·최대</span><span class="chev">' + ic("back") + "</span></summary>" +
+      '<div class="cx-morebody"><div class="row">' +
       '<div class="field"><label>최소 (만원)</label><input id="fbMin" type="number" inputmode="numeric" placeholder="예: 80" value="' + (RC.cmin > 0 ? Math.round(RC.cmin / 10000) : "") + '"></div>' +
       '<div class="field"><label>최대 (만원)</label><input id="fbMax" type="number" inputmode="numeric" placeholder="예: 150" value="' + (RC.cmax > 0 ? Math.round(RC.cmax / 10000) : "") + '"></div>' +
       "</div>" +
@@ -1379,19 +1399,24 @@
       "</div></details></div>";
 
     /* 3) 장르 — 여러 개를 함께 고를 수 있습니다. '전체'는 모든 장르 */
-    h += '<div class="card sc-step">' +
-      '<div class="sc-step-head"><span class="sc-no">3</span><b>장르</b><span class="sc-val" id="fpGenreVal">' + esc(genreLabel()) + "</span></div>" +
-      '<div class="chips mt10" id="fpPurpose">' + FIND_PURPOSES.map(function (x) {
+    h += '<div class="cx-step">' +
+      '<div class="cx-rowhead"><span class="cx-no">03</span><b>장르</b>' +
+      '<span class="cx-now" id="fpGenreVal">' + esc(genreLabel()) + "</span></div>" +
+      '<div class="cx-genres" id="fpPurpose">' + FIND_PURPOSES.map(function (x) {
         const on = ids.indexOf(x.id) >= 0;
-        return '<button class="chip' + (on ? " active" : "") + '" type="button" data-fp="' + x.id + '" aria-pressed="' + (on ? "true" : "false") + '">' + esc(x.label) + "</button>";
+        return '<button class="chip g' + (on ? " active" : "") + '" type="button" data-fp="' + x.id + '" aria-pressed="' + (on ? "true" : "false") + '">' +
+          ic(GENRE_ICON[x.id] || "bike") + "<span>" + esc(x.label) + "</span></button>";
       }).join("") + "</div>" +
-      '<div class="tiny muted mt8">' + (multi
+      '<div class="cx-note">' + (multi
         ? "여러 장르를 함께 고를 수 있습니다 · 고른 장르를 모두 보여줍니다"
         : esc(purpose.hint)) + "</div></div>";
 
+    h += "</div>"; /* /.cx-card */
+
     /* 결과 */
-    h += '<div class="section" style="margin-top:16px"><div class="section-head"><h2>추천 자전거</h2>' +
-      '<span class="more" id="findSub">키 ' + RC.height + "cm · " + esc(genreLabel()) + "</span></div>" +
+    h += '<div class="res-sec"><div class="res-head">' +
+      '<div class="res-h"><span class="eyebrow">Matched in store</span><h2>추천 자전거</h2></div>' +
+      '<span class="res-sub" id="findSub">키 ' + RC.height + "cm · " + esc(genreLabel()) + "</span></div>" +
       '<div id="findResults">' + findResultsHTML() + "</div>" +
       '<div id="findCmp">' + findCmpBarHTML() + "</div></div>";
 
@@ -1404,7 +1429,7 @@
     ];
     h += '<div class="quick-grid">' + quick.map(function (q) {
       return '<a class="quick" href="' + q.href + '"><span class="qi">' + ic(q.icon) + "</span>" +
-        "<span><strong>" + esc(q.t) + "</strong><small>" + esc(q.s) + "</small></span></a>";
+        "<span class=\"qt\"><strong>" + esc(q.t) + "</strong><small>" + esc(q.s) + "</small></span></a>";
     }).join("") + "</div>";
 
     return h;
@@ -1459,7 +1484,7 @@
       }
     }
     const v2 = $("#fhVal");
-    if (v2) v2.textContent = RC.height + "cm";
+    if (v2) v2.innerHTML = RC.height + "<i>cm</i>";
     const sub = $("#findSub");
     if (sub) sub.textContent = "키 " + RC.height + "cm · " + genreLabel();
     RC.size = "";
