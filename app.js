@@ -94,7 +94,7 @@
     qr: '<rect x="3.5" y="3.5" width="6.2" height="6.2" rx="1.4"/><rect x="14.3" y="3.5" width="6.2" height="6.2" rx="1.4"/><rect x="3.5" y="14.3" width="6.2" height="6.2" rx="1.4"/><path d="M14.3 14.3h2.6v2.6h-2.6zM19.5 14.3h1M14.3 20.5h1M18.2 18.2h2.3v2.3"/>',
     speed: '<circle cx="9" cy="12" r="4.6"/><circle cx="9" cy="12" r="1"/><path d="M13.8 12h6.6M17.2 8.6l3.2 3.4-3.2 3.4"/>',
     ruler: '<path d="M3.6 14.4l10.8-10.8 6 6-10.8 10.8z"/><path d="M7.2 10.8l2 2M10.2 7.8l2 2M13.2 4.8l2 2"/>',
-    tool: '<path d="M14.6 6.2a3.6 3.6 0 0 0 4.7 4.7l-8 8-2.3.6.6-2.3z"/><path d="M4 20h5"/>',
+    tool: '<rect x="3.6" y="5.2" width="16.8" height="15" rx="2.6"/><path d="M8 3.2v4M16 3.2v4M3.6 10.2h16.8"/><path d="M9.2 14.6l1.9 1.9 3.6-3.6"/>',
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>'
   };
   function ic(name, size) {
