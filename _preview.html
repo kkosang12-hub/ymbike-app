@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="robots" content="noindex, nofollow" />
+<title>YMBike preview</title>
+<style>
+  html,body{margin:0;background:#3a3a3a;font:12px/1.4 -apple-system,sans-serif;color:#ddd}
+  .row{display:flex;gap:24px;padding:16px;align-items:flex-start}
+  .dev{background:#000;border-radius:22px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  .dev.lap{border-radius:8px}
+  .cap{font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 6px 2px;color:#bbb}
+  iframe{border:0;display:block;background:#fff}
+</style>
+</head>
+<body>
+<div class="row">
+  <div>
+    <p class="cap">mobile 390 × 844</p>
+    <div class="dev"><iframe id="m" src="./index.html?v=43#/home" width="390" height="844"></iframe></div>
+  </div>
+  <div>
+    <p class="cap">desktop 1280 × 800</p>
+    <div class="dev lap"><iframe id="d" src="./index.html?v=43#/home" width="1280" height="800"></iframe></div>
+  </div>
+</div>
+</body>
+</html>

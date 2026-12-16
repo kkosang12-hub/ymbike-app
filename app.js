@@ -1389,7 +1389,7 @@
         return '<button class="chip' + (RC.budget === x.id ? " active" : "") + '" type="button" data-fbgt="' + x.id + '">' + esc(x.label) + "</button>";
       }).join("") + "</div>" +
       '<details class="cx-more"' + (RC.budget === "custom" ? " open" : "") + '><summary>' +
-      '<span class="cx-plus">' + ic("plus") + "</span><span class="cx-mt">직접 입력</span>" +
+      '<span class="cx-plus">' + ic("plus") + '</span><span class="cx-mt">직접 입력</span>' +
       '<span class="cx-ms">만원 단위 최소·최대</span><span class="chev">' + ic("back") + "</span></summary>" +
       '<div class="cx-morebody"><div class="row">' +
       '<div class="field"><label>최소 (만원)</label><input id="fbMin" type="number" inputmode="numeric" placeholder="예: 80" value="' + (RC.cmin > 0 ? Math.round(RC.cmin / 10000) : "") + '"></div>' +
