@@ -27,6 +27,51 @@
   function lsSet(key, val) {
     try { localStorage.setItem(PREFIX + key, JSON.stringify(val)); } catch (e) {}
   }
+
+  /* ---------------- 글씨 크기 (전체 확대·축소) ----------------
+     --fs 하나로 styles.css 모든 font-size(calc(Npx * var(--fs)))가 함께 커지고 작아집니다. */
+  const FONT_KEY = "fontScale";
+  const FONT_STEPS = [
+    { v: 0.9, label: "작게" },
+    { v: 1, label: "보통" },
+    { v: 1.14, label: "크게" },
+    { v: 1.28, label: "아주 크게" }
+  ];
+  function fontScale() {
+    const v = Number(lsGet(FONT_KEY, 1));
+    return FONT_STEPS.some(function (f) { return f.v === v; }) ? v : 1;
+  }
+  function fontLabel(v) {
+    const hit = FONT_STEPS.filter(function (f) { return f.v === v; })[0];
+    return hit ? hit.label : "보통";
+  }
+  function applyFontScale(v) {
+    document.documentElement.style.setProperty("--fs", String(v));
+    document.documentElement.setAttribute("data-fs", fontLabel(v));
+  }
+  function fsSegHTML() {
+    const cur = fontScale();
+    return FONT_STEPS.map(function (f) {
+      const on = f.v === cur;
+      return '<button type="button"' + (on ? ' class="active"' : "") + ' data-act="fs-set" data-v="' + f.v +
+        '" aria-pressed="' + (on ? "true" : "false") + '">' + f.label + "</button>";
+    }).join("");
+  }
+  function syncFontControls() {
+    const cur = fontScale();
+    document.querySelectorAll('[data-act="fs-set"]').forEach(function (b) {
+      const on = Number(b.getAttribute("data-v")) === cur;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    document.querySelectorAll("[data-fs-now]").forEach(function (el) { el.textContent = fontLabel(cur); });
+  }
+  function setFontScale(v) {
+    if (!FONT_STEPS.some(function (f) { return f.v === v; })) v = 1;
+    lsSet(FONT_KEY, v);
+    applyFontScale(v);
+    syncFontControls();
+  }
   function uid() { return Math.random().toString(36).slice(2, 9); }
   function pad(n) { return String(n).padStart(2, "0"); }
   function iso(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
@@ -1014,8 +1059,8 @@
 
   function fitBoxHTML(advice) {
     return '<div class="stat-grid">' +
-      '<div class="stat lime"><div class="k">추정 프레임</div><div class="v" style="font-size:18px">' + esc(advice.frame) + '</div><div class="x">키 ' + RC.height + 'cm 기준</div></div>' +
-      '<div class="stat"><div class="k">휠 크기</div><div class="v" style="font-size:18px">' + esc(advice.wheel) + '</div><div class="x">' + esc(advice.note) + '</div></div>' +
+      '<div class="stat lime"><div class="k">추정 프레임</div><div class="v" style="font-size:calc(18px * var(--fs,1))">' + esc(advice.frame) + '</div><div class="x">키 ' + RC.height + 'cm 기준</div></div>' +
+      '<div class="stat"><div class="k">휠 크기</div><div class="v" style="font-size:calc(18px * var(--fs,1))">' + esc(advice.wheel) + '</div><div class="x">' + esc(advice.note) + '</div></div>' +
       '</div>' +
       '<div class="tiny muted mt6">매장 실재고의 <b>권장 키·사이즈</b>와 함께 맞춰 봅니다. 최종 사이즈는 매장 피팅에서 확인하세요.</div>';
   }
@@ -1756,6 +1801,11 @@
         '<span class="cnt">' + g.items.length + '</span><span class="chev">' + ic("back") + "</span></summary>" +
         '<div class="fold-body">' + items + "</div></details>";
     }).join("");
+    const foot = $("#drawerFoot");
+    if (foot) {
+      foot.innerHTML = '<div class="fs-quick-label"><span>글씨 크기</span><b data-fs-now>' + esc(fontLabel(fontScale())) + "</b></div>" +
+        '<div class="seg fs-seg" role="group" aria-label="글씨 크기 빠른 조절">' + fsSegHTML() + "</div>";
+    }
   }
 
   const drawerEl = $("#drawer");
@@ -2364,7 +2414,7 @@
     let h = '<div class="card mt12">';
     h += '<div class="stat-grid">' +
       '<div class="stat lime"><div class="k">안장 높이 (BB~안장 상단)</div><div class="v">' + c.saddle.cm + '<small>cm</small></div><div class="x">인심 × 0.883' + (c.saddle.offset ? " " + (c.saddle.offset > 0 ? "+" : "") + c.saddle.offset + "cm" : "") + '</div></div>' +
-      '<div class="stat"><div class="k">' + (c.discipline === "mini" ? "권장 휠" : "적정 프레임 사이즈") + '</div><div class="v" style="font-size:22px">' + esc(c.discipline === "mini" ? c.frame.wheel + "인치" : c.frame.main) + '</div><div class="x">' + esc(c.discipline === "mini" ? "원 사이즈" : c.frame.letter) + '</div></div>' +
+      '<div class="stat"><div class="k">' + (c.discipline === "mini" ? "권장 휠" : "적정 프레임 사이즈") + '</div><div class="v" style="font-size:calc(22px * var(--fs,1))">' + esc(c.discipline === "mini" ? c.frame.wheel + "인치" : c.frame.main) + '</div><div class="x">' + esc(c.discipline === "mini" ? "원 사이즈" : c.frame.letter) + '</div></div>' +
       '</div>';
     h += '<div class="kv mt12"><span class="k">프레임 상세</span><span class="v">' + esc(c.frame.sub) + '</span></div>';
     h += '<div class="kv"><span class="k">핸들바 낙차 (안장→핸들바)</span><span class="v">' + esc(c.drop.headline) + '</span></div>';
@@ -2814,7 +2864,7 @@
       setIfEmpty("#gbTire", row.tire);
       setIfEmpty("#gbBrand", row.brand);
       if (row.deliveredAt && $("#gbPurchase")) $("#gbPurchase").value = row.deliveredAt;
-      if (msg) msg.innerHTML = '<b style="color:#3f6212">✓ 유명바이크 정식 출고 인증 코드</b> · ' +
+      if (msg) msg.innerHTML = '<b style="color:#1E293B">✓ 유명바이크 정식 출고 인증 코드</b> · ' +
         (res.found ? "매장 출고 기록 확인" : "매장 발급 코드 형식 확인");
     });
   }
@@ -2875,9 +2925,9 @@
       (c.over ? '<span class="badge no">' + c.over + '개 지남</span>' : c.soon ? '<span class="badge warn">' + c.soon + '개 곧</span>' : c.total ? '<span class="badge ok">정상</span>' : '<span class="badge neutral">항목 없음</span>') +
       "</div>";
     if (next) {
-      h += '<div class="flex between center mt10 gap10"><div style="min-width:0"><b style="font-size:14px;display:block">' + esc(next.it.name) + '</b>' +
+      h += '<div class="flex between center mt10 gap10"><div style="min-width:0"><b style="font-size:calc(14px * var(--fs,1));display:block">' + esc(next.it.name) + '</b>' +
         '<div class="tiny muted">' + (next.it.type === "km" ? "주행 " + next.it.interval + "km 주기" : "매 " + next.it.interval + "일 · " + fmtDate(next.st.dueISO)) + "</div></div>" +
-        '<div class="tnum" style="font-weight:850;font-size:22px;letter-spacing:-.03em;flex:none">' + esc(next.st.label) + "</div></div>";
+        '<div class="tnum" style="font-weight:850;font-size:calc(22px * var(--fs,1));letter-spacing:-.03em;flex:none">' + esc(next.st.label) + "</div></div>";
     } else {
       h += '<div class="small muted mt8">점검 항목을 추가하면 다음 정비 시점을 알려드립니다.</div>';
     }
@@ -2985,9 +3035,9 @@
       "</div></div>";
 
     h += '<div class="grid-3 mt12">' +
-      '<div class="card card-tight"><div class="tiny muted">전체</div><div class="tnum" style="font-size:21px;font-weight:850">' + list.length + "개</div></div>" +
-      '<div class="card card-tight"><div class="tiny muted">곧 도래(7일)</div><div class="tnum" style="font-size:21px;font-weight:850">' + soon + "개</div></div>" +
-      '<div class="card card-tight"><div class="tiny muted">기한 지남</div><div class="tnum" style="font-size:21px;font-weight:850;color:' + (over ? "var(--danger)" : "inherit") + '">' + over + "개</div></div>" +
+      '<div class="card card-tight"><div class="tiny muted">전체</div><div class="tnum" style="font-size:calc(21px * var(--fs,1));font-weight:850">' + list.length + "개</div></div>" +
+      '<div class="card card-tight"><div class="tiny muted">곧 도래(7일)</div><div class="tnum" style="font-size:calc(21px * var(--fs,1));font-weight:850">' + soon + "개</div></div>" +
+      '<div class="card card-tight"><div class="tiny muted">기한 지남</div><div class="tnum" style="font-size:calc(21px * var(--fs,1));font-weight:850;color:' + (over ? "var(--danger)" : "inherit") + '">' + over + "개</div></div>" +
       "</div>";
 
     h += '<div class="card mt12"><div class="card-title"><span class="dot"></span>주행거리</div>' +
@@ -3122,7 +3172,7 @@
     if (!list.length) return '<div class="card center-text muted small">검색 결과가 없습니다.</div>';
     let h = '<div class="list">';
     list.forEach((b) => {
-      h += '<div class="card"><div class="flex between center"><div><b style="font-size:15.5px;letter-spacing:-.02em">' + esc(b.ko) + '</b>' + (b.name.toLowerCase() !== b.ko.toLowerCase() ? ' <span class="tiny muted">' + esc(b.name) + "</span>" : "") + '</div><span class="badge ' + (b.tier === "프리미엄" ? "warn" : b.tier === "1군" ? "ok" : "neutral") + '">' + esc(b.tier) + "</span></div>" +
+      h += '<div class="card"><div class="flex between center"><div><b style="font-size:calc(15.5px * var(--fs,1));letter-spacing:-.02em">' + esc(b.ko) + '</b>' + (b.name.toLowerCase() !== b.ko.toLowerCase() ? ' <span class="tiny muted">' + esc(b.name) + "</span>" : "") + '</div><span class="badge ' + (b.tier === "프리미엄" ? "warn" : b.tier === "1군" ? "ok" : "neutral") + '">' + esc(b.tier) + "</span></div>" +
         '<div class="kv mt8"><span class="k">국가·설립</span><span class="v">' + esc(b.country) + " · " + b.since + "년</span></div>" +
         '<div class="kv"><span class="k">주력</span><span class="v">' + esc(b.specialty) + "</span></div>" +
         '<div class="tools mt8">' + b.models.map((m) => "<span>" + esc(m) + "</span>").join("") + "</div>" +
@@ -3169,8 +3219,8 @@
       groups[fam].forEach((g) => {
         h += '<div class="card card-tight"><div class="flex between center gap10"><div class="grow"><div class="flex center gap6"><span class="badge neutral">' + g.tier + "등급</span>" +
           '<span class="badge ' + (g.drive === "전자식" ? "ok" : "neutral") + '">' + g.drive + "</span></div>" +
-          '<div style="font-weight:850;font-size:15px;margin-top:6px;letter-spacing:-.02em">' + esc(g.name) + "</div></div>" +
-          '<div style="text-align:right;flex:none"><div class="tnum" style="font-weight:850;font-size:18px">' + g.speeds + '<span class="tiny muted">단</span></div><div class="tiny muted">' + g.price + "만원~</div></div></div>" +
+          '<div style="font-weight:850;font-size:calc(15px * var(--fs,1));margin-top:6px;letter-spacing:-.02em">' + esc(g.name) + "</div></div>" +
+          '<div style="text-align:right;flex:none"><div class="tnum" style="font-weight:850;font-size:calc(18px * var(--fs,1))">' + g.speeds + '<span class="tiny muted">단</span></div><div class="tiny muted">' + g.price + "만원~</div></div></div>" +
           '<div class="flex gap10 mt8 tiny muted"><span>무게 약 ' + g.weight + "g</span><span>·</span><span>" + esc(g.use) + "</span></div>" +
           '<div class="small muted mt4">' + esc(g.note) + "</div></div>";
       });
@@ -3279,7 +3329,7 @@
 
     h += '<div class="section"><div class="section-head"><h2>검사 결과</h2><span class="more">자동 계산</span></div><div id="cpOut">' + compatHTML() + "</div></div>";
     h += '<div class="section"><div class="section-head"><h2>우선순위 가이드</h2></div>' +
-      UPGRADE_GUIDE.map((u) => '<div class="card card-tight"><div class="flex between center"><div><b style="font-size:13.5px">' + u.step + ". " + esc(u.item) + '</b><div class="tiny muted mt4">' + esc(u.note) + '</div></div><div style="text-align:right;flex:none"><div class="badge neutral">' + esc(u.cost) + '</div></div></div></div>').join("") +
+      UPGRADE_GUIDE.map((u) => '<div class="card card-tight"><div class="flex between center"><div><b style="font-size:calc(13.5px * var(--fs,1))">' + u.step + ". " + esc(u.item) + '</b><div class="tiny muted mt4">' + esc(u.note) + '</div></div><div style="text-align:right;flex:none"><div class="badge neutral">' + esc(u.cost) + '</div></div></div></div>').join("") +
       "</div>";
     h += '<div class="note mt12">' + ic("alert") + "<div>이 검사는 일반적인 규격 원칙을 코드로 옮긴 것입니다. 세대별 예외(펌웨어·스페이서·행어 규격)가 있으니 <b>구매 전 실물과 제조사 호환표</b>를 확인하세요.</div></div>";
     return h;
@@ -3289,7 +3339,7 @@
     const badge = (l) => l === "ok" ? '<span class="badge ok">가능</span>' : l === "warn" ? '<span class="badge warn">주의</span>' : '<span class="badge no">불가·확인</span>';
     let h = '<div class="list">';
     res.forEach((r) => {
-      h += '<div class="card card-tight"><div class="flex between center gap10"><b style="font-size:13.5px">' + esc(r.title) + "</b>" + badge(r.level) + "</div>" +
+      h += '<div class="card card-tight"><div class="flex between center gap10"><b style="font-size:calc(13.5px * var(--fs,1))">' + esc(r.title) + "</b>" + badge(r.level) + "</div>" +
         '<div class="small muted mt8">' + esc(r.msg) + "</div>" +
         '<div class="tiny muted mt4" style="font-family:ui-monospace,monospace">' + esc(r.ref) + "</div></div>";
     });
@@ -3326,12 +3376,12 @@
       "</tbody></table></div></div></div>";
 
     h += '<div class="section"><div class="section-head"><h2>바람</h2></div><div class="list">' +
-      RIDING_GUIDE.wind.map((w) => '<div class="card card-tight"><div class="flex between center"><b style="font-size:13.5px">' + esc(w.range) + "</b>" +
+      RIDING_GUIDE.wind.map((w) => '<div class="card card-tight"><div class="flex between center"><b style="font-size:calc(13.5px * var(--fs,1))">' + esc(w.range) + "</b>" +
         '<span class="badge ' + (w.level === "좋음" ? "ok" : w.level === "보통" ? "neutral" : w.level === "주의" ? "warn" : "no") + '">' + esc(w.level) + "</span></div>" +
         '<div class="small muted mt4">' + esc(w.note) + "</div></div>").join("") + "</div></div>";
 
     h += '<div class="section"><div class="section-head"><h2>비</h2></div><div class="list">' +
-      RIDING_GUIDE.rain.map((r) => '<div class="card card-tight"><b style="font-size:13.5px">' + esc(r.range) + '</b><div class="small muted mt4">' + esc(r.note) + "</div></div>").join("") + "</div></div>";
+      RIDING_GUIDE.rain.map((r) => '<div class="card card-tight"><b style="font-size:calc(13.5px * var(--fs,1))">' + esc(r.range) + '</b><div class="small muted mt4">' + esc(r.note) + "</div></div>").join("") + "</div></div>";
 
     h += '<div class="note mt12">' + ic("shield") + "<div>날씨 정보는 기상청·에어코리아 공공데이터를 기준으로 안내합니다.</div></div>";
     return h;
@@ -3722,7 +3772,14 @@
 
   function pageSetup() {
     const st = !staffOn() ? { cls: "neutral", t: "꺼짐" } : (STAFF.ok ? { cls: "ok", t: "확인됨" } : { cls: "warn", t: "확인 필요" });
-    let h = pageHead("설정", "직원 모드 · 연결 상태", "setup");
+    let h = pageHead("설정", "화면 · 직원 모드 · 연결 상태", "setup");
+
+    h += '<div class="card"><div class="card-title"><span class="dot"></span>글씨 크기' +
+      '<span class="badge ok" style="margin-left:auto" data-fs-now>' + esc(fontLabel(fontScale())) + "</span></div>" +
+      '<div class="tiny muted mt6">앱 전체 글씨가 한 번에 커지거나 작아집니다. 이 기기에만 저장됩니다.</div>' +
+      '<div class="seg fs-seg mt12" role="group" aria-label="글씨 크기">' + fsSegHTML() + "</div>" +
+      '<div class="fs-preview">손님 키 <b>173</b>cm · 예산 <b>120만</b>원 · 재고 <b>3</b>대 · 권장 프레임 <b>52</b></div>' +
+      "</div>";
 
     h += '<div class="card"><div class="card-title"><span class="dot"></span>직원 모드' +
       '<span class="badge ' + st.cls + '" style="margin-left:auto">' + st.t + "</span></div>" +
@@ -3892,6 +3949,14 @@
       RC.cmin = mn; RC.cmax = mx; RC.budget = "custom";
       saveConsultState();
       render();
+      return;
+    }
+
+    /* --- 글씨 크기 --- */
+    if (act === "fs-set") {
+      e.preventDefault();
+      setFontScale(Number(el.getAttribute("data-v")));
+      toast("글씨 크기 · " + fontLabel(fontScale()));
       return;
     }
 
@@ -4164,6 +4229,7 @@
   }
 
   /* ---------------- 시작 ---------------- */
+  applyFontScale(fontScale());
   window.addEventListener("hashchange", render);
   fetchBoot();
   const bootCode = (String(location.search || "").match(/[?&]code=([^&]+)/) || [])[1];

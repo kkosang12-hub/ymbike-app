@@ -8,8 +8,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F5F5F3",
-  "theme_color": "#111214",
+  "background_color": "#ECEAE4",
+  "theme_color": "#ECEAE4",
   "categories": [
     "business",
     "shopping",
