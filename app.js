@@ -92,7 +92,8 @@
     wallet: '<rect x="3.5" y="6" width="17" height="12" rx="2.5"/><path d="M3.5 10h17M16 14h2"/>',
     shield: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/>',
     qr: '<rect x="3.5" y="3.5" width="6.2" height="6.2" rx="1.4"/><rect x="14.3" y="3.5" width="6.2" height="6.2" rx="1.4"/><rect x="3.5" y="14.3" width="6.2" height="6.2" rx="1.4"/><path d="M14.3 14.3h2.6v2.6h-2.6zM19.5 14.3h1M14.3 20.5h1M18.2 18.2h2.3v2.3"/>',
-    speed: '<circle cx="12" cy="12" r="8.6"/><path d="M12 12l4.6-4.2"/><circle cx="12" cy="12" r="1.3"/><path d="M12 3.4v1.8M20.6 12h-1.8M3.4 12h1.8"/>',
+    speed: '<circle cx="9" cy="12" r="4.6"/><circle cx="9" cy="12" r="1"/><path d="M13.8 12h6.6M17.2 8.6l3.2 3.4-3.2 3.4"/>',
+    ruler: '<path d="M3.6 14.4l10.8-10.8 6 6-10.8 10.8z"/><path d="M7.2 10.8l2 2M10.2 7.8l2 2M13.2 4.8l2 2"/>',
     tool: '<path d="M14.6 6.2a3.6 3.6 0 0 0 4.7 4.7l-8 8-2.3.6.6-2.3z"/><path d="M4 20h5"/>',
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>'
   };
@@ -1164,7 +1165,7 @@
       { t: "내 자전거", items: [
         { href: "#/f/garage", icon: "qr", t: "내 차고 · 출고 인증", s: gb ? bikeName(gb) + " · 누적 " + fmtKm(gb.km) + "km" : "출고 코드 · 소모품 주기", cnt: gb && gb.verified === "ym" ? "인증" : "" },
         { href: "#/f/ride", icon: "speed", t: "GPS 라이딩 기록", s: "속도·거리 → 내 차고 누적 km" },
-        { href: "#/f/fit", icon: "tag", t: "사이즈 · 피팅 계산", s: "키·인심 → 프레임·안장 높이" },
+        { href: "#/f/fit", icon: "ruler", t: "사이즈 · 피팅 계산", s: "키·인심 → 프레임·안장 높이" },
         { href: "#/f/booking", icon: "tool", t: "점검 · 수리 예약", s: "증상 고르고 바로 접수" }
       ] },
       { t: "핵심 메뉴", items: [
@@ -1387,6 +1388,10 @@
   function runDeliveryVerify(code) {
     const c = normCode(code);
     if (!codeOK(c)) { DELIVERY.state = "bad"; DELIVERY.code = c; DELIVERY.err = "코드 형식이 맞지 않습니다 (예: YM-2612-001)."; return; }
+    if (bikeByCode(c)) {
+      if (DELIVERY.code !== c || DELIVERY.state === "idle") { DELIVERY.code = c; DELIVERY.state = "have"; }
+      return;
+    }
     if (DELIVERY.code === c && DELIVERY.state !== "bad") return;
     DELIVERY.code = c;
     DELIVERY.state = "check";
@@ -1470,6 +1475,11 @@
       return '<div class="dcard warn"><b>코드를 다시 확인해 주세요</b><div class="small mt4">' + esc(DELIVERY.err) +
         '</div><div class="tiny muted mt4">스티커 예: YM-2612-001 (YM-연월-번호)</div></div>';
     }
+    if (DELIVERY.state === "have") {
+      return '<div class="dcard ok"><div class="dcard-badge">' + ic("check") + "이미 내 차고에 있는 자전거</div>" +
+        '<div class="dcard-code">' + esc(DELIVERY.code) + "</div>" +
+        '<div class="small">아래 차고 카드에서 주행·소모품 주기를 관리하세요.</div></div>';
+    }
     const row = DELIVERY.row || {};
     const isNew = DELIVERY.state === "ok" || (DELIVERY.row && (DELIVERY.row.model || DELIVERY.row.serial));
     const lines = [
@@ -1501,9 +1511,11 @@
   }
   function pageGarage() {
     const bikes = garageBikes();
+    const uc = urlCode();
+    if (uc && bikeByCode(uc) && DELIVERY.state === "idle") { DELIVERY.code = uc; DELIVERY.state = "have"; }
     let h = pageHead("내 차고", "출고 인증 · 소모품 주기 · 누적 주행", "garage");
     h += deliveryPanelHTML();
-    const showPanel = ["check", "bad", "ok", "wait"].indexOf(DELIVERY.state) >= 0;
+    const showPanel = ["check", "bad", "ok", "wait", "have"].indexOf(DELIVERY.state) >= 0;
     if (!bikes.length) {
       if (!showPanel) h += garageEmptyHTML();
       h += '<div class="note info mt12">' + ic("shield") + "<div>출고 코드는 <b>유명바이크에서 판매한 자전거</b>에만 붙어 있습니다. 다른 매장에서 산 자전거는 <b>개인 차고</b>로 등록해 소모품 주기와 주행거리를 똑같이 관리할 수 있습니다.</div></div>";
@@ -2081,7 +2093,7 @@
     // 그리드는 '내 자전거에 직접 쓰는 도구' 4개만 담습니다.
     const quick = [
       { href: "#/f/ride", icon: "speed", t: "GPS 라이딩", s: "속도 · 거리 → 누적 km" },
-      { href: "#/f/fit", icon: "tag", t: "사이즈 · 피팅", s: "키 · 인심 → 프레임·안장" },
+      { href: "#/f/fit", icon: "ruler", t: "사이즈 · 피팅", s: "키 · 인심 → 프레임·안장" },
       { href: "#/f/booking", icon: "tool", t: "점검 · 수리 예약", s: "증상만 골라 바로 접수" },
       { href: "#/f/pressure", icon: "gauge", t: "공기압 계산", s: "타이어 폭 · 체중 PSI" }
     ];
