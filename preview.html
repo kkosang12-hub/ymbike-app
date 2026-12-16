@@ -9,11 +9,11 @@
   .bar a{color:#bef264;margin:0 6px}
 </style></head>
 <body><div class="wrap">
-<div class="bar">390×844 미리보기 <a href="preview.html?h=/?code=YM-2612-001">QR 인증</a><a href="preview.html?h=/#/home">홈</a><a href="preview.html?h=/#/f/garage">차고</a><a href="preview.html?h=/#/f/fit">피팅</a><a href="preview.html?h=/#/f/ride">라이딩</a><a href="preview.html?h=/#/f/booking">예약</a></div>
+<div class="bar">390×844 미리보기 <a href="preview.html?h=%3Fcode%3DYM-2612-001">QR 인증</a><a href="preview.html?h=%23%2Fhome">홈</a><a href="preview.html?h=%23%2Ff%2Fgarage">차고</a><a href="preview.html?h=%23%2Ff%2Ffit">피팅</a><a href="preview.html?h=%23%2Ff%2Fride">라이딩</a><a href="preview.html?h=%23%2Ff%2Fbooking">예약</a><a href="preview.html?h=%23%2Ff%2Fgarage%3Fadd%3D1">차고등록</a></div>
 <div class="phone"><iframe id="f" src="./index.html"></iframe></div>
 </div>
 <script>
 var m = location.search.match(/[?&]h=([^&]+)/);
-if (m) document.getElementById('f').src = decodeURIComponent(m[1]);
+if (m) document.getElementById('f').src = './index.html' + decodeURIComponent(m[1]);
 </script>
 </body></html>
