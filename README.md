@@ -85,15 +85,19 @@ weather: {
 
 | 항목 | 값 |
 | --- | --- |
-| 시트 | [유명바이크 고객앱 DB](https://docs.google.com/spreadsheets/d/1VeOvyDcTxV2ojv9X7q1F2iAX8W207fk0Cfurd3XhF7w/edit) (탭: 보유재고·고객등록·공임표·앱접수·안내) |
+| 시트 | [유명바이크 고객앱 DB](https://docs.google.com/spreadsheets/d/1VeOvyDcTxV2ojv9X7q1F2iAX8W207fk0Cfurd3XhF7w/edit) (탭: 보유재고·고객등록·공임표·앱접수·안내·**출고인증**·**출고등록**) |
 | 시트 소유 | 01026007046a@gmail.com · 편집자 kkosang12@gmail.com |
 | 웹 앱 | Apps Script 프로젝트 `YMBike 고객앱` / 배포 설명 `YMBike 고객앱 v2` (실행: 시트 소유자, 액세스: 모든 사용자) |
 | 앱 설정 | `config.js`의 `sheetApiUrl`에 `/exec` URL 입력됨 |
+| 코드판 | `ymbike_sheet_sync.gs` **v3** — 출고 코드 확인(`doGet?action=delivery&code=`)과 출고 인증 기록(`delivery_activate`) 추가 · 저장소 `sheet/ymbike_sheet_sync.gs` |
+| 출고 탭 | `출고인증`(머리글 + 데모 `YM-DEMO-001` + 스티커 코드 `YM-2612-001~012`) · `출고등록` — 2026-12-16 생성 완료 |
 
 - 재고·공임은 시트에서 고치면 앱을 새로고침할 때 반영됩니다. 가격을 비우면 앱에는 `매장 문의`로 표시됩니다.
 - 손님이 앱 `문의·예약`에서 보낸 내용은 시트 `앱접수` 탭에 한 줄씩 쌓입니다(처리상태 기본값 `신규`).
 - 앱 첫 화면의 `10초 간편 등록`은 시트 `고객등록` 탭(등록일시·닉네임·본명·연락처·보유자전거·주용도·동의여부)에 쌓입니다. 없는 탭이면 자동으로 만들고 머리글을 붙입니다.
 - `Code.gs`를 고친 뒤에는 Apps Script에서 **배포 → 배포 관리 → 수정 → 버전: 새 버전**으로 다시 배포해야 앱에 반영됩니다.
+- **출고 인증 연동 상태:** 시트 `출고인증`·`출고등록` 탭과 앱 코드는 준비됐지만, **배포된 Apps Script는 아직 v2**입니다. v3로 재배포하면 코드 확인·기록이 자동으로 켜지고, 그전까지 앱은 코드 형식 검증으로 동작합니다(모델·차대번호는 손님이 입력).
+- v3 코드는 `downloads/ymbike_sheet_sync.gs` / `sheet/ymbike_sheet_sync.gs`에 있습니다. 재배포 후 편집기에서 `테스트_출고코드()`를 실행해 `delivery` 값이 나오는지 확인하면 됩니다.
 
 ## 구조
 
