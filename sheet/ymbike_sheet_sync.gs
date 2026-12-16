@@ -643,7 +643,10 @@ function pickRecommend_(list, q, staff) {
           if (d < bestD) { bestD = d; best = rg; }
         }
         if (bestD === 0) {
-          score += 55;
+          /* 범위 안이라도 손님 키가 범위 중심에 가까울수록 높은 점수 (예: 170~180 안의 173 > 125~175 안의 173) */
+          const center = (best[0] + best[1]) / 2;
+          const off = Math.min(20, Math.round(Math.abs(h - center)));
+          score += 55 - off;
           reasons.push('권장 키 ' + best[0] + '~' + best[1] + 'cm에 맞음');
         } else if (bestD <= rr.tol + 3) {
           score += 30;
