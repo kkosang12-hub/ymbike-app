@@ -1,28 +1,38 @@
 /* ============================================================================
-   유명바이크(YMBike) 고객앱 ↔ 구글 시트 연동  —  Google Apps Script   (v4)
+   유명바이크(YMBike) 판매상담 앱 ↔ 구글 시트 연동  —  Google Apps Script   (v5)
    ----------------------------------------------------------------------------
    ※ 이 파일은 "구글 시트에 붙이는 코드"입니다. 유명바이크 앱(웹앱)에 넣는 코드가 아닙니다.
    ※ 고객앱이 붙어 있는 시트: 유명바이크 고객앱 DB (공임표 · 앱접수 · 고객등록 · 출고인증 · 출고등록)
-   ※ 재고 추천은 '유명바이크 업무관리 DB 시험판' 의 '재고관리표 ver2' 를 서버에서만 읽고,
-      손님에게는 조건에 맞는 최대 5대의 공개 정보만 돌려줍니다.
+   ※ 재고 추천은 '유명바이크 업무관리 DB 시험판' 의 '재고관리표 ver2' 를 서버에서만 읽습니다.
+      · 토큰 없이 부르면 손님용 공개 정보만 (재고 수량·위치 없음)
+      · 매장 직원 토큰을 함께 보내면 1층/복층/2층조립/4층박스 위치별 수량까지 반환 (판매상담용)
 
-   [v4 공개 엔드포인트 — doGet]
+   [v5 공개 엔드포인트 — doGet]
    · ?action=boot                  → 공임표(6행) + 갱신시각 만. 아주 작은 응답 (CacheService 캐시)
    · ?action=recommend&genre=...   → 재고관리표 ver2 에서 총재고>0 인 차량만 걸러
-                                      조건에 맞는 최대 5대의 안전한 필드만 반환 (CacheService 캐시)
-                                      genre: road | gravel | mtb | hybrid | folding | kids | ebike | commute
+                                      조건에 맞는 최대 15대(limit=1~30) 반환 (CacheService 캐시)
+                                      genre: all | road | gravel | mtb | hybrid | folding | kids | ebike | commute
                                       height(cm) · inseam(cm 선택) · posture(comfort|balanced|race)
                                       · size(사이즈 글자 또는 숫자) · frame(목표 프레임 cm)
+                                      · bMin / bMax (예산 원 단위 범위 — 예: 500000 / 1000000)
                                       · budget(all|b30|b60|b120|b120p 또는 숫자) · brake(all|disc|rim)
-                                      · material(all|alu|carbon|steel)
+                                      · material(all|alu|carbon|steel) · limit(기본 15, 최대 30)
+                                      · token=<직원 토큰> 을 함께 보내면 locations·stockNote 포함
+   · ?action=summary&token=...     → 매장 재고 현황: 카테고리별 모델·대수, 위치별 합계 (직원 토큰 필수)
    · ?action=delivery&code=YM-...  → 요청한 출고 코드 1건만 (고객명·연락처 제외)
    · 그 외 / 기본 주소          → 안내 JSON 만. 전체 재고 목록은 절대 반환하지 않습니다.
 
    [절대 내보내지 않는 것]
-   · 재고관리표 ver2 의 '비고'(공급가·메모), 1층/복층/2층조립/4층박스 수량, MY(연식), SKU,
-     위치확인·가격표·관련링크 등 내부 열
+   · 재고관리표 ver2 의 '비고'(공급가·메모), MY(연식), SKU, 위치확인·가격표·관련링크 등 내부 열
+   · 위치별 재고 수량 (직원 토큰이 없을 때)
    · 앱접수 / 고객등록 / 출고등록 시트의 모든 행 (손님 이름·연락처)
-   · 전체 재고 목록 (요청해도 최대 5대, 공개 필드만)
+   · 전체 재고 목록 (요청해도 최대 30대, 공개 필드 + 직원 토큰일 때 위치 수량만)
+
+   [직원 토큰 설정 — 공개 저장소에 실제 값을 올리지 않습니다]
+   · 아래 STAFF_TOKEN 값을 편집기에서만 실제 토큰으로 바꾸거나,
+   · 프로젝트 설정 → 스크립트 속성에 STAFF_TOKEN = <토큰> 을 넣으면 그 값을 우선 사용합니다.
+   · 두 곳 모두 자리표시자(REPLACE_WITH_SECRET_TOKEN)면 직원 모드는 잠긴 상태로 동작합니다.
+   · 앱(휴대폰)에서는 설정 → 직원 모드에 토큰을 한 번 붙여넣으면 그 기기에만 저장됩니다.
 
    [설치/재배포 순서]
    1. 시트 상단 메뉴 확장 프로그램 → Apps Script
@@ -45,11 +55,36 @@ const SHEET_ACTIVATE  = '출고등록';   // 손님이 앱에서 인증한 기�
 const SRC_BOOK_ID   = '1EwW4cT69Lfk64CPeR99_8BqL3QQ5Itqj1CXgKUpv-ls';
 const SRC_INVENTORY = '재고관리표 ver2';
 
+/* ---------------- 직원 모드 토큰 (공개 저장소에는 자리표시자만) ---------------- */
+var STAFF_TOKEN = 'REPLACE_WITH_SECRET_TOKEN';
+const TOKEN_PLACEHOLDER = 'REPLACE_WITH_SECRET_TOKEN';
+
+function staffToken_() {
+  let v = '';
+  try {
+    v = PropertiesService.getScriptProperties().getProperty('STAFF_TOKEN') || '';
+  } catch (ignore) {}
+  if (!v) v = STAFF_TOKEN;
+  v = String(v || '').trim();
+  return (v && v !== TOKEN_PLACEHOLDER) ? v : '';
+}
+function isStaff_(token) {
+  const want = staffToken_();
+  const got = String(token == null ? '' : token).trim();
+  if (!want || !got || got.length !== want.length) return false;
+  let diff = 0;
+  for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ want.charCodeAt(i);
+  return diff === 0;
+}
+
 /* ---------------- 캐시 ---------------- */
 const CACHE_TTL_BOOT = 1800;  // 30분 (공임표·갱신시각 — 거의 항상 캐시 적중해 1~2초 부팅)
 const CACHE_TTL_INV  = 600;   // 10분 (안전하게 정리한 재고 목록 청크)
 const CACHE_TTL_REC  = 180;   // 3분 (같은 조건 추천 결과)
+const CACHE_TTL_SUM  = 300;   // 5분 (매장 재고 현황 요약)
 const CACHE_CHUNK    = 80000; // CacheService 값 100KB 상한 아래 안전선
+const REC_LIMIT_DEF  = 15;    // 판매상담 기본 추천 대수
+const REC_LIMIT_MAX  = 30;    // '더 보기' 상한
 
 /* 앱접수 시트에 들어갈 열 순서 (시트 1행과 같아야 합니다) */
 const INBOX_HEADERS = ['접수일시', '구분', '고객명', '연락처', '선택모델_항목', '내용', '처리상태'];
@@ -175,7 +210,7 @@ function getBoot_() {
   const fees = readFees_();
   const body = {
     ok: true,
-    version: 4,
+    version: 5,
     updated: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'),
     countFees: fees.length,
     fees: fees
@@ -270,7 +305,15 @@ function readSanitizedInventory_() {
       frame: val(ix.frame),
       drive: val(ix.drive),
       brake: val(ix.brake),
-      weight: val(ix.weight)
+      weight: val(ix.weight),
+      /* 위치별 수량 — 서버 캐시에만 있고, 직원 토큰이 없으면 응답에서 빠집니다 */
+      loc: {
+        f1: num_(val(ix.s1)),
+        loft: num_(val(ix.s2)),
+        f2: num_(val(ix.s3)),
+        box4: num_(val(ix.s4)),
+        total: total
+      }
     });
   }
   return out;
@@ -354,7 +397,7 @@ const POSTURES = { comfort: 1, balanced: 1, race: 1 };
 function parseRecQuery_(p) {
   p = p || {};
   const gRaw = trim_(p.genre || p.purpose).toLowerCase();
-  const genre = GENRE_ALIAS[gRaw] || '';
+  const genre = (gRaw === 'all' || gRaw === '전체') ? '' : (GENRE_ALIAS[gRaw] || '');
   const posture = POSTURES[trim_(p.posture)] ? trim_(p.posture) : 'balanced';
   let brake = trim_(p.brake || 'all').toLowerCase();
   if (brake !== 'disc' && brake !== 'rim') brake = 'all';
@@ -367,12 +410,23 @@ function parseRecQuery_(p) {
       budget = (n <= 300000) ? 'b30' : (n <= 600000) ? 'b60' : (n <= 1200000) ? 'b120' : 'b120p';
     } else budget = 'all';
   }
+  /* 예산 범위(원) — 앱의 장당 예산 칩이 이 값을 보냅니다. bMin=0 은 하한 없음, bMax=0 은 상한 없음 */
+  let bMin = Math.round(num_(p.bMin));
+  let bMax = Math.round(num_(p.bMax));
+  if (bMin < 0) bMin = 0;
+  if (bMax < 0) bMax = 0;
+  if (bMax > 0 && bMin > 0 && bMax < bMin) { const t = bMin; bMin = bMax; bMax = t; }
+  const limitRaw = Math.round(num_(p.limit));
+  const limit = Math.max(1, Math.min(REC_LIMIT_MAX, limitRaw > 0 ? limitRaw : REC_LIMIT_DEF));
   return {
     genre: genre,
     height: clampNum_(p.height, 90, 220, 0),
     inseam: clampNum_(p.inseam, 50, 130, 0),
     posture: posture,
     budget: budget,
+    bMin: bMin,
+    bMax: bMax,
+    limit: limit,
     brake: brake,
     material: material,
     size: trim_(p.size).toUpperCase().slice(0, 12),
@@ -386,6 +440,23 @@ function budgetLabel_(id) {
   if (id === 'b120') return '예산 60~120만';
   if (id === 'b120p') return '예산 120만 이상';
   return '';
+}
+function budgetRangeLabel_(q) {
+  const lo = q.bMin, hi = q.bMax;
+  const man = function (n) { return Math.round(n / 10000) + '만'; };
+  if (lo > 0 && hi > 0) return '예산 ' + man(lo) + '~' + man(hi) + '원';
+  if (lo > 0) return '예산 ' + man(lo) + '원 이상';
+  if (hi > 0) return '예산 ' + man(hi) + '원 이하';
+  return '';
+}
+function stockNote_(loc) {
+  if (!loc || !(loc.total > 0)) return '';
+  const parts = [];
+  if (loc.f1 > 0) parts.push('1층 ' + loc.f1);
+  if (loc.loft > 0) parts.push('복층 ' + loc.loft);
+  if (loc.f2 > 0) parts.push('2층조립 ' + loc.f2);
+  if (loc.box4 > 0) parts.push('4층박스 ' + loc.box4);
+  return '총 ' + loc.total + '대' + (parts.length ? ' (' + parts.join(' · ') + ')' : '');
 }
 function budgetMatch_(id, price) {
   if (id === 'all') return true;
@@ -518,12 +589,14 @@ function fitTarget_(q) {
   return t;
 }
 
-/* 조건에 맞는 추천 계산 — 최대 5대. 공개 필드만 반환합니다. */
-function pickRecommend_(list, q) {
+/* 조건에 맞는 추천 계산 — 판매상담용. 최대 limit(기본 15)대.
+   직원 토큰이 있으면 위치별 재고 수량을, 없으면 공개 필드만 반환합니다. */
+function pickRecommend_(list, q, staff) {
   const cats = GENRE_CATS[q.genre] || null;
   const t = fitTarget_(q);
   const rows = [];
   const h = q.height;
+  const hasRange = (q.bMin > 0 || q.bMax > 0);
 
   for (let i = 0; i < list.length; i++) {
     const it = list[i];
@@ -532,6 +605,11 @@ function pickRecommend_(list, q) {
 
     /* 예산·브레이크·재질 하드 필터 (가격/브레이크/재질을 알 수 없으면 조건을 단정하지 않음) */
     if (q.budget !== 'all' && !budgetMatch_(q.budget, it.price)) continue;
+    if (hasRange) {
+      if (!(it.price > 0)) continue;                       /* 가격 미기재는 예산 조건에서 제외 */
+      if (q.bMin > 0 && it.price < q.bMin) continue;
+      if (q.bMax > 0 && it.price > q.bMax) continue;
+    }
     const bk = brakeKind_(it.brake);
     if (q.brake === 'disc' && bk && bk !== 'hydraulic' && bk !== 'mech') continue;
     if (q.brake === 'rim' && bk && bk !== 'v' && bk !== 'caliper' && bk !== 'band') continue;
@@ -615,6 +693,11 @@ function pickRecommend_(list, q) {
       score += 15;
       reasons.push(budgetLabel_(q.budget));
     }
+    if (hasRange) {
+      score += 15;
+      const rl = budgetRangeLabel_(q);
+      if (rl) reasons.push(rl);
+    }
     if (q.brake !== 'all' && bk) {
       const ok = (q.brake === 'disc' && (bk === 'hydraulic' || bk === 'mech')) || (q.brake === 'rim' && (bk === 'v' || bk === 'caliper' || bk === 'band'));
       if (ok) { score += 8; reasons.push(q.brake === 'disc' ? '디스크 브레이크' : '림 브레이크'); }
@@ -634,19 +717,29 @@ function pickRecommend_(list, q) {
     return pa - pb;
   });
 
-  /* 같은 모델(색상·사이즈만 다름)은 한 대로 묶고 최대 5대 */
-  const seen = {};
+  /* 같은 모델·사이즈·색상은 한 줄(실물 1종)로 묶고, 모델당 최대 3줄까지 보여줍니다.
+     판매상담에서는 '어떤 사이즈·색상이 몇 대 있는지'가 중요하므로 사이즈는 합치지 않습니다. */
+  const limit = Math.max(1, Math.min(REC_LIMIT_MAX, q.limit || REC_LIMIT_DEF));
+  const seenUnit = {};
+  const perModel = {};
   const out = [];
-  for (let i = 0; i < rows.length && out.length < 5; i++) {
+  let matched = 0;
+  for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
-    const key = (r.it.brand || '') + '|' + String(r.it.model || '').replace(/\s+/g, '').toLowerCase();
-    if (seen[key]) continue;
-    seen[key] = true;
+    const modelKey = (r.it.brand || '') + '|' + String(r.it.model || '').replace(/\s+/g, '').toLowerCase();
+    const unitKey = modelKey + '|' + String(r.it.size || '') + '|' + String(r.it.color || '');
+    if (seenUnit[unitKey]) continue;
+    seenUnit[unitKey] = true;
+    const cnt = perModel[modelKey] || 0;
+    if (cnt >= 3) continue;
+    perModel[modelKey] = cnt + 1;
+    matched += 1;
+    if (out.length >= limit) continue;
 
     const frameNote = [r.it.frame, r.it.weight ? ('무게 ' + r.it.weight) : ''].filter(function (x) { return !!x; }).join(' · ');
     let reason = r.reasons.slice(0, 3).join(' · ');
     if (!reason) reason = '매장 보유 · 매장에서 실측 피팅 확인';
-    out.push({
+    const item = {
       brand: r.it.brand,
       model: r.it.model,
       category: r.it.cat,
@@ -662,17 +755,30 @@ function pickRecommend_(list, q) {
       brake: r.it.brake,
       frame: r.it.frame,
       weight: r.it.weight
-    });
+    };
+    if (staff) {
+      item.locations = {
+        f1: r.it.loc ? r.it.loc.f1 : 0,
+        loft: r.it.loc ? r.it.loc.loft : 0,
+        f2: r.it.loc ? r.it.loc.f2 : 0,
+        box4: r.it.loc ? r.it.loc.box4 : 0,
+        total: r.it.loc ? r.it.loc.total : 0
+      };
+      item.stockNote = stockNote_(item.locations);
+    }
+    out.push(item);
   }
-  return out;
+  return { items: out, matched: matched };
 }
 
 function getRecommend_(params) {
   const q = parseRecQuery_(params);
+  const staff = isStaff_(params && params.token);
   const keyObj = [
-    q.genre, q.height, q.inseam, q.posture, q.budget, q.brake, q.material, q.size, q.frame
+    q.genre, q.height, q.inseam, q.posture, q.budget, q.bMin, q.bMax, q.limit,
+    q.brake, q.material, q.size, q.frame, staff ? 'S' : 'P'
   ].join('|');
-  const ck = 'ymb:v4:rec:' + digest_(keyObj);
+  const ck = 'ymb:v5:rec:' + digest_(keyObj);
   const cache = scriptCache_();
   if (cache) {
     try {
@@ -680,17 +786,81 @@ function getRecommend_(params) {
       if (hit) return text_(hit);
     } catch (ignore) {}
   }
-  let items = [];
+  let picked = { items: [], matched: 0 };
   try {
     const inv = getSanitizedInventory_();
-    items = pickRecommend_(inv, q);
+    picked = pickRecommend_(inv, q, staff);
   } catch (err) {
     return json_({ ok: false, error: 'recommend_failed', message: String(err) });
   }
-  const body = { ok: true, count: items.length, query: q, items: items };
+  const body = {
+    ok: true,
+    staff: staff,
+    count: picked.items.length,
+    total: picked.matched,
+    limit: q.limit,
+    query: q,
+    items: picked.items
+  };
   const txt = JSON.stringify(body);
   if (cache && txt.length < 95000) {
     try { cache.put(ck, txt, CACHE_TTL_REC); } catch (ignore) {}
+  }
+  return text_(txt);
+}
+
+/* ============================================================================
+   매장 재고 현황 (직원 토큰 필수) — 카테고리별 모델 수·보유 대수, 위치별 합계
+   ============================================================================ */
+function getSummary_(params) {
+  if (!isStaff_(params && params.token)) {
+    return json_({ ok: false, staff: false, error: 'unauthorized' });
+  }
+  const cache = scriptCache_();
+  const ck = 'ymb:v5:sum';
+  if (cache) {
+    try {
+      const hit = cache.get(ck);
+      if (hit) return text_(hit);
+    } catch (ignore) {}
+  }
+  let inv = [];
+  try {
+    inv = getSanitizedInventory_();
+  } catch (err) {
+    return json_({ ok: false, staff: true, error: 'summary_failed', message: String(err) });
+  }
+  const byCat = {};
+  const order = [];
+  const byPlace = { f1: 0, loft: 0, f2: 0, box4: 0, total: 0 };
+  const seenModel = {};
+  let models = 0;
+  for (let i = 0; i < inv.length; i++) {
+    const it = inv[i];
+    const cat = it.cat || '기타';
+    if (!byCat[cat]) { byCat[cat] = { cat: cat, models: 0, units: 0 }; order.push(cat); }
+    byCat[cat].units += it.loc ? it.loc.total : 0;
+    const mk = (it.brand || '') + '|' + String(it.model || '').replace(/\s+/g, '').toLowerCase();
+    if (!seenModel[mk]) { seenModel[mk] = true; models += 1; byCat[cat].models += 1; }
+    if (it.loc) {
+      byPlace.f1 += it.loc.f1; byPlace.loft += it.loc.loft;
+      byPlace.f2 += it.loc.f2; byPlace.box4 += it.loc.box4; byPlace.total += it.loc.total;
+    }
+  }
+  const cats = order.map(function (c) { return byCat[c]; })
+    .sort(function (a, b) { return b.units - a.units; });
+  const body = {
+    ok: true,
+    staff: true,
+    updated: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'),
+    models: models,
+    units: byPlace.total,
+    byPlace: byPlace,
+    cats: cats
+  };
+  const txt = JSON.stringify(body);
+  if (cache) {
+    try { cache.put(ck, txt, CACHE_TTL_SUM); } catch (ignore) {}
   }
   return text_(txt);
 }
@@ -729,14 +899,15 @@ function doGet(e) {
 
   if (action === 'delivery' || params.code) return getDelivery_(params);
   if (action === 'recommend') return getRecommend_(params);
+  if (action === 'summary' || action === 'stock') return getSummary_(params);
   if (action === 'boot' || action === 'fees' || action === 'meta') return getBoot_();
 
   /* 기본 주소·알 수 없는 action: 안내만. (전체 재고를 절대 돌려주지 않습니다) */
   return json_({
     ok: true,
-    service: 'YMBike 고객앱 시트 연동',
-    version: 4,
-    actions: ['boot', 'recommend', 'delivery']
+    service: 'YMBike 판매상담 앱 시트 연동',
+    version: 5,
+    actions: ['boot', 'recommend', 'summary', 'delivery']
   });
 }
 
@@ -902,8 +1073,18 @@ function 테스트_부팅() {
 }
 
 function 테스트_추천() {
-  const res = getRecommend_({ genre: 'road', height: '173', inseam: '79', posture: 'balanced', budget: 'b120' }).getContent();
+  const res = getRecommend_({ genre: 'road', height: '173', inseam: '79', posture: 'balanced', bMin: '1000000', bMax: '2000000', limit: '15' }).getContent();
   Logger.log('추천 응답(%s자): %s', res.length, res);
+}
+
+function 테스트_추천_직원() {
+  const res = getRecommend_({ genre: 'road', height: '173', token: staffToken(), limit: '15' }).getContent();
+  Logger.log('직원 추천(%s자): %s', res.length, res.slice(0, 800));
+}
+
+function 테스트_요약() {
+  Logger.log('요약(토큰없음): %s', getSummary_({}).getContent());
+  Logger.log('요약(직원): %s', getSummary_({ token: staffToken() }).getContent());
 }
 
 function 테스트_재고정리() {

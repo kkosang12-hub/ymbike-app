@@ -3,17 +3,18 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>YMBike — 유명바이크 고객앱</title>
-<meta name="description" content="유명바이크에서 내게 맞는 자전거 찾기, 타이어 공기압, 점검 알림, 정비 공임표·매장 문의를 한 화면에서. 가입 없이 바로 사용." />
+<title>YMBike 판매상담 — 유명바이크 매장</title>
+<meta name="description" content="유명바이크 매장 판매상담 앱. 손님 키·예산·장르를 넣으면 매장 실재고에서 바로 추천하고, 한 번에 판매등록(YMBike OPS)으로 넘어갑니다." />
 <meta name="theme-color" content="#0f172a" />
+<meta name="robots" content="noindex, nofollow" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="apple-mobile-web-app-title" content="YMBike" />
-<link rel="manifest" href="./manifest.json?v=32" />
+<meta name="apple-mobile-web-app-title" content="YMBike 판매상담" />
+<link rel="manifest" href="./manifest.json?v=33" />
 <link rel="icon" href="./assets/favicon-32.png" sizes="32x32" />
 <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
-<link rel="stylesheet" href="./styles.css?v=32" />
+<link rel="stylesheet" href="./styles.css?v=33" />
 </head>
 <body>
 
@@ -22,10 +23,10 @@
     <button class="menu-btn" id="menuBtn" type="button" aria-label="전체 메뉴 열기" aria-controls="drawer" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
     </button>
-    <a class="brand" href="#/home" aria-label="YMBike 홈">
+    <a class="brand" href="#/home" aria-label="YMBike 판매상담 홈">
       <img class="brand-mark" src="./assets/icon-192.png" alt="" width="34" height="34" />
       <span class="brand-text">
-        <strong>YMBike</strong>
+        <strong>YMBike 판매상담</strong>
         <small>유명바이크 · 광주 수완</small>
       </span>
     </a>
@@ -42,19 +43,19 @@
   <nav class="tabbar" aria-label="주요 메뉴">
     <a class="tab" data-tab="home" href="#/home">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" /></svg>
-      <span>홈</span>
+      <span>상담</span>
     </a>
-    <a class="tab" data-tab="find" href="#/f/finder">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></svg>
-      <span>자전거 찾기</span>
+    <a class="tab" data-tab="stock" href="#/f/inventory">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.2L12 4l8.5 4.2v7.6L12 20l-8.5-4.2z" /><path d="M3.5 8.2L12 12.4l8.5-4.2M12 12.4V20" /></svg>
+      <span>재고</span>
     </a>
-    <a class="tab" data-tab="care" href="#/tab/care">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17a8 8 0 1 1 16 0" /><path d="M12 17l4.2-4.6" /><circle cx="12" cy="17" r="1.4" /></svg>
-      <span>공기압·점검</span>
+    <a class="tab" data-tab="tools" href="#/tab/tools">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M17 8h3M4 16h3M11 16h9" /><circle cx="15" cy="8" r="2" /><circle cx="9" cy="16" r="2" /></svg>
+      <span>도구</span>
     </a>
-    <a class="tab" data-tab="store" href="#/tab/store">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" /><circle cx="12" cy="10" r="2.6" /></svg>
-      <span>매장</span>
+    <a class="tab" data-tab="setup" href="#/f/setup">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8" /></svg>
+      <span>설정</span>
     </a>
   </nav>
 </div>
@@ -90,9 +91,9 @@
   </div>
 </div>
 
-<script src="./config.js?v=32"></script>
-<script src="./data.js?v=32"></script>
-<script src="./manual-data.js?v=32"></script>
-<script src="./app.js?v=32"></script>
+<script src="./config.js?v=33"></script>
+<script src="./data.js?v=33"></script>
+<script src="./manual-data.js?v=33"></script>
+<script src="./app.js?v=33"></script>
 </body>
 </html>

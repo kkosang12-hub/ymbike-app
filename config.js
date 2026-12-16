@@ -9,7 +9,7 @@
 window.YMBIKE_CONFIG = {
   store: {
     name: "유명바이크",
-    tagline: "자전거 종합 관리 & 가이드",
+    tagline: "매장 판매상담",
 
     // 매장 상담 전화번호
     phone: "010-4114-7046",
@@ -30,13 +30,23 @@ window.YMBIKE_CONFIG = {
     tmapUrl: ""
   },
 
+  /* YMBike OPS — 판매등록 화면
+     --------------------------------------------------------
+     추천 카드의 '바로 판매등록'이 여기로 이동하며, 브랜드·모델·사이즈·색상·가격을
+     #/sale?brand=...&model=...&size=...&color=...&price=... 형태로 넘깁니다. */
+  ops: {
+    url: "https://kkosang12-hub.github.io/ymbike-ops/"
+  },
+
   /* 구글 시트 연동 (선택)
      --------------------------------------------------------
      downloads/ymbike_sheet_sync.gs 를 시트에 붙여 배포하면 나오는
      "웹 앱 URL"(https://script.google.com/macros/s/..../exec)을 넣으세요.
      · 채우면 앱이 켜질 때 아주 작은 action=boot(공임표·갱신시각)만 받고,
-       자전거 추천은 action=recommend 로 서버에서 최대 5대만 받아옵니다.
+       자전거 추천은 action=recommend 로 서버에서 최대 15대를 받아옵니다.
        문의·예약은 시트 '앱접수'로 접수됩니다.
+     · 직원 토큰은 여기 적지 않습니다. 앱 설정 → 직원 모드에서 한 번 붙여넣으면
+       이 기기에만 저장되고, 위치별 재고 수량을 받을 때만 함께 전송됩니다.
      · 비워 두면 공임표는 내장 기본값, 추천은 내장 대표 모델 기준으로만 동작합니다. */
   sheetApiUrl: "https://script.google.com/macros/s/AKfycbzaNAA1a_LJQ2zs5M56MmvE3Lk0VaxtQEBvepOXpcIOsb1HyPKs8yuA25xkGVJw8HRQOQ/exec",
 

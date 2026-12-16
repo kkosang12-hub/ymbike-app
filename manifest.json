@@ -1,7 +1,7 @@
 {
-  "name": "YMBike — 자전거 종합 관리 & 가이드",
-  "short_name": "YMBike",
-  "description": "유명바이크 출고 인증(QR), 내 차고 소모품 주기, 사이즈·피팅, GPS 라이딩, 점검 예약까지 한 화면에서.",
+  "name": "YMBike 판매상담 — 유명바이크",
+  "short_name": "YMBike 판매",
+  "description": "손님 키·예산·장르로 매장 실재고에서 바로 추천하고, 한 번에 판매등록(YMBike OPS)으로 넘어가는 매장 판매상담 앱.",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "./",
@@ -10,16 +10,16 @@
   "orientation": "portrait",
   "background_color": "#ffffff",
   "theme_color": "#0f172a",
-  "categories": ["sports", "utilities", "lifestyle"],
+  "categories": ["business", "shopping", "utilities"],
   "icons": [
     { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "내 차고 · 출고 인증", "url": "./#/f/garage", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },
-    { "name": "GPS 라이딩", "url": "./#/f/ride", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },
-    { "name": "점검 예약", "url": "./#/f/booking", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },
-    { "name": "공기압 계산", "url": "./#/f/pressure", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] }
+    { "name": "판매 상담", "url": "./#/home", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },
+    { "name": "매장 재고", "url": "./#/f/inventory", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },
+    { "name": "정밀 피팅", "url": "./#/f/fit", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },
+    { "name": "설정 · 직원 모드", "url": "./#/f/setup", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] }
   ]
 }
