@@ -1365,6 +1365,7 @@
         : '<a href="#/f/setup">직원 모드 켜기</a>') + "</span></div>";
 
     /* 바이크 컨피규레이터 — 3단계를 한 장의 카드에 */
+    h += '<div class="cx-body">';
     h += '<div class="cx-card">';
 
     /* 1) 손님 키 — 큰 수치 + 슬라이더 + 드롭다운이 서로 맞춰 움직입니다 */
@@ -1419,6 +1420,8 @@
       '<span class="res-sub" id="findSub">키 ' + RC.height + "cm · " + esc(genreLabel()) + "</span></div>" +
       '<div id="findResults">' + findResultsHTML() + "</div>" +
       '<div id="findCmp">' + findCmpBarHTML() + "</div></div>";
+
+    h += "</div>"; /* /.cx-body */
 
     /* 바로가기 */
     const quick = [

@@ -1026,6 +1026,18 @@ body.drawer-open{overflow:hidden}
   .bc-sale{font-size:12.5px}
 }
 
+/* 넓은 화면 — 컨피규레이터는 왼쪽에 고정, 추천은 오른쪽에서 스크롤 */
+@media (min-width:900px){
+  :root{--max:1080px}
+  .cx-body{display:grid; grid-template-columns:minmax(0,430px) minmax(0,1fr); gap:26px; align-items:start}
+  .cx-body > .cx-card{display:block; position:sticky; top:78px}
+  .cx-body .cx-step{border-top:1px solid var(--line-2); border-right:0}
+  .cx-body .cx-step:first-child{border-top:0}
+  .res-sec{margin-top:2px}
+  .bike-list{grid-template-columns:minmax(0,1fr)}
+  .view{padding:26px 32px 34px}
+}
+
 @media (max-width:400px){
   .cx-head h1{font-size:25px}
   .cx-big > span{font-size:48px}
