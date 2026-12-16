@@ -1372,7 +1372,7 @@
       '<div class="cx-rowhead"><span class="cx-no">01</span><b>손님 키</b>' +
       '<span class="cx-hint">' + CONSULT_H.min + "–" + CONSULT_H.max + " cm</span></div>" +
       '<div class="cx-gauge">' +
-        '<div class="cx-big"><span id="fhVal">' + RC.height + '<i>cm</i></span></div>' +
+        '<div class="cx-big"><span id="fhVal">' + RC.height + '</span><i>cm</i></div>' +
         '<div class="cx-slide">' +
           '<input id="fpHeight" type="range" min="' + CONSULT_H.min + '" max="' + CONSULT_H.max + '" step="1" value="' + RC.height + '" aria-label="손님 키">' +
           '<div class="cx-scale"><span>' + CONSULT_H.min + "</span><span>115</span><span>145</span><span>175</span><span>" + CONSULT_H.max + "</span></div>" +
@@ -1484,7 +1484,7 @@
       }
     }
     const v2 = $("#fhVal");
-    if (v2) v2.innerHTML = RC.height + "<i>cm</i>";
+    if (v2) v2.textContent = String(RC.height);
     const sub = $("#findSub");
     if (sub) sub.textContent = "키 " + RC.height + "cm · " + genreLabel();
     RC.size = "";
