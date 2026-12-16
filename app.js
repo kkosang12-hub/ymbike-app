@@ -3874,7 +3874,7 @@
       e.preventDefault();
       const v = String(($("#staffToken") || {}).value || "");
       staffSave(v);
-      toast(staffOn() ? "토큰을 저장했습니다. 확인 중…" : "직원 모드를 꿐습니다.");
+      toast(staffOn() ? "토큰을 저장했습니다. 확인 중…" : "직원 모드를 껐습니다.");
       render();
       if (staffOn()) verifyStaff();
       return;
@@ -3885,7 +3885,7 @@
       staffSave("");
       STAFF.ok = false; STAFF.err = "";
       INV.data = null;
-      toast("직원 모드를 꿐습니다.");
+      toast("직원 모드를 껐습니다.");
       render();
       return;
     }
