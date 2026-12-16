@@ -1,15 +1,17 @@
 /* ============================================================================
-   유명바이크(YMBike) 판매상담 앱 ↔ 구글 시트 연동  —  Google Apps Script   (v5)
+   유명바이크(YMBike) 판매상담 앱 ↔ 구글 시트 연동  —  Google Apps Script   (v6)
    ----------------------------------------------------------------------------
    ※ 이 파일은 "구글 시트에 붙이는 코드"입니다. 유명바이크 앱(웹앱)에 넣는 코드가 아닙니다.
-   ※ 고객앱이 붙어 있는 시트: 유명바이크 고객앱 DB (공임표 · 앱접수 · 고객등록 · 출고인증 · 출고등록)
-   ※ 재고 추천은 '유명바이크 업무관리 DB 시험판' 의 '재고관리표 ver2' 를 서버에서만 읽습니다.
+   ※ [v6] 이제 판매상담 앱은 전용 시트 '유명바이크 판매상담 DB' 하나만 읽고 씁니다.
+      · 판매용재고 · 공임표 · 출고인증 · 출고등록 · 앱접수 · 고객등록 (모두 그 시트의 탭)
+      · 업무관리 시트('유명바이크 업무관리 DB 시험판 > 재고관리표 ver2')는 읽지 않습니다.
+        (전용 시트에 '판매용재고' 탭이 없을 때만 예비로 옛 재고관리표를 읽습니다)
       · 토큰 없이 부르면 손님용 공개 정보만 (재고 수량·위치 없음)
       · 매장 직원 토큰을 함께 보내면 1층/복층/2층조립/4층박스 위치별 수량까지 반환 (판매상담용)
 
-   [v5 공개 엔드포인트 — doGet]
+   [v6 공개 엔드포인트 — doGet]
    · ?action=boot                  → 공임표(6행) + 갱신시각 만. 아주 작은 응답 (CacheService 캐시)
-   · ?action=recommend&genre=...   → 재고관리표 ver2 에서 총재고>0 인 차량만 걸러
+   · ?action=recommend&genre=...   → 판매용재고에서 총재고>0 인 차량만 걸러
                                       조건에 맞는 최대 15대(limit=1~30) 반환 (CacheService 캐시)
                                       genre: all | road | gravel | mtb | hybrid | folding | kids | ebike | commute
                                       height(cm) · inseam(cm 선택) · posture(comfort|balanced|race)
@@ -23,7 +25,7 @@
    · 그 외 / 기본 주소          → 안내 JSON 만. 전체 재고 목록은 절대 반환하지 않습니다.
 
    [절대 내보내지 않는 것]
-   · 재고관리표 ver2 의 '비고'(공급가·메모), MY(연식), SKU, 위치확인·가격표·관련링크 등 내부 열
+   · 판매용재고의 내부 열(비고·공급가·MY·SKU·위치확인·가격표·관련링크)은 애초에 옮기지 않았습니다
    · 위치별 재고 수량 (직원 토큰이 없을 때)
    · 앱접수 / 고객등록 / 출고등록 시트의 모든 행 (손님 이름·연락처)
    · 전체 재고 목록 (요청해도 최대 30대, 공개 필드 + 직원 토큰일 때 위치 수량만)
@@ -44,14 +46,20 @@
    4. 편집기에서 테스트_부팅() / 테스트_추천() 을 실행해 응답을 확인할 수 있습니다.
    ============================================================================ */
 
-/* ---------------- 시트 이름 (고객앱 DB — 바꾸면 연동이 끊깁니다) ---------------- */
+/* ---------------- 시트 이름 (판매상담 DB — 바꾸면 연동이 끊깁니다) ---------------- */
 const SHEET_FEES      = '공임표';
 const SHEET_INBOX     = '앱접수';
 const SHEET_CUSTOMERS = '고객등록';
 const SHEET_DELIVERY  = '출고인증';   // 출고 코드 대장 (유명바이크 발급)
 const SHEET_ACTIVATE  = '출고등록';   // 손님이 앱에서 인증한 기록
 
-/* ---------------- 재고 원본 (업무관리 DB 시험판 — 서버에서만 읽습니다) ---------------- */
+/* ---------------- 판매상담 앱 전용 시트 (v6) ----------------
+   유명바이크 판매상담 DB — 이 시트 하나만 읽고 씁니다.
+   https://docs.google.com/spreadsheets/d/1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY/edit */
+const DB_BOOK_ID   = '1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY';
+const DB_INVENTORY = '판매용재고';   // 전용 시트의 재고 탭
+
+/* 예비: 전용 시트에 '판매용재고' 탭이 아직 없을 때만 옛 업무관리 시트에서 읽습니다 */
 const SRC_BOOK_ID   = '1EwW4cT69Lfk64CPeR99_8BqL3QQ5Itqj1CXgKUpv-ls';
 const SRC_INVENTORY = '재고관리표 ver2';
 
@@ -156,9 +164,22 @@ function findSheet_(ss, name) {
   return null;
 }
 
-/* 고객앱 DB(이 스크립트가 붙은 시트)에서 표를 읽어 객체 배열로 */
+/* 판매상담 DB(전용 시트) 열기 — 한 실행 안에서 한 번만 엽니다.
+   전용 시트를 못 열면(권한·삭제 등) 이 스크립트가 붙은 시트로 대신 동작합니다. */
+var DB_CACHE_ = null;
+function db_() {
+  if (DB_CACHE_) return DB_CACHE_;
+  try {
+    DB_CACHE_ = SpreadsheetApp.openById(DB_BOOK_ID);
+  } catch (ignore) {
+    DB_CACHE_ = SpreadsheetApp.getActiveSpreadsheet();
+  }
+  return DB_CACHE_;
+}
+
+/* 판매상담 DB(전용 시트)에서 표를 읽어 객체 배열로 */
 function readActiveTable_(sheetName) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = db_();
   const sh = findSheet_(ss, sheetName);
   if (!sh) return [];
   const values = sh.getDataRange().getDisplayValues();
@@ -200,7 +221,7 @@ function readFees_() {
 
 function getBoot_() {
   const cache = scriptCache_();
-  const key = 'ymb:v5:boot';
+  const key = 'ymb:v6:boot';
   if (cache) {
     try {
       const hit = cache.get(key);
@@ -210,7 +231,7 @@ function getBoot_() {
   const fees = readFees_();
   const body = {
     ok: true,
-    version: 5,
+    version: 6,
     updated: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'),
     countFees: fees.length,
     fees: fees
@@ -248,8 +269,11 @@ function parseRanges_(s) {
 }
 
 function readSanitizedInventory_() {
-  const ss = SpreadsheetApp.openById(SRC_BOOK_ID);
-  const sh = findSheet_(ss, SRC_INVENTORY);
+  /* v6: 판매상담 전용 시트의 '판매용재고' 를 읽습니다. 탭이 없을 때만 옛 재고관리표로 대신합니다. */
+  let sh = findSheet_(db_(), DB_INVENTORY);
+  if (!sh) {
+    try { sh = findSheet_(SpreadsheetApp.openById(SRC_BOOK_ID), SRC_INVENTORY); } catch (ignore) {}
+  }
   if (!sh) return [];
   const values = sh.getDataRange().getDisplayValues();
   if (values.length < 2) return [];
@@ -266,7 +290,7 @@ function readSanitizedInventory_() {
   }
   const ix = {
     cat:    col(['카테고리', '대분류'], 0),
-    brand:  col(['제조사']),
+    brand:  col(['제조사', '제조사/수입사', '브랜드', '수입사']),
     model:  col(['모델', '모델명']),
     color:  col(['색상']),
     size:   col(['사이즈']),
@@ -339,14 +363,14 @@ function chunkItems_(arr, maxLen) {
 
 function getSanitizedInventory_() {
   const cache = scriptCache_();
-  const metaKey = 'ymb:v5:inv:meta';
+  const metaKey = 'ymb:v6:inv:meta';
   if (cache) {
     try {
       const metaTxt = cache.get(metaKey);
       if (metaTxt) {
         const meta = JSON.parse(metaTxt);
         const keys = [];
-        for (let i = 0; i < meta.n; i++) keys.push('ymb:v5:inv:' + i);
+        for (let i = 0; i < meta.n; i++) keys.push('ymb:v6:inv:' + i);
         const got = cache.getAll(keys);
         let ok = true, all = [];
         for (let i = 0; i < meta.n; i++) {
@@ -363,7 +387,7 @@ function getSanitizedInventory_() {
     try {
       const chunks = chunkItems_(arr, CACHE_CHUNK);
       const map = {};
-      for (let i = 0; i < chunks.length; i++) map['ymb:v5:inv:' + i] = chunks[i];
+      for (let i = 0; i < chunks.length; i++) map['ymb:v6:inv:' + i] = chunks[i];
       cache.putAll(map, CACHE_TTL_INV);
       cache.put(metaKey, JSON.stringify({ n: chunks.length }), CACHE_TTL_INV);
     } catch (ignore) {}
@@ -786,7 +810,7 @@ function getRecommend_(params) {
     q.genre, q.height, q.inseam, q.posture, q.budget, q.bMin, q.bMax, q.limit,
     q.brake, q.material, q.size, q.frame, staff ? 'S' : 'P'
   ].join('|');
-  const ck = 'ymb:v5:rec:' + digest_(keyObj);
+  const ck = 'ymb:v6:rec:' + digest_(keyObj);
   const cache = scriptCache_();
   if (cache) {
     try {
@@ -825,7 +849,7 @@ function getSummary_(params) {
     return json_({ ok: false, staff: false, error: 'unauthorized' });
   }
   const cache = scriptCache_();
-  const ck = 'ymb:v5:sum';
+  const ck = 'ymb:v6:sum';
   if (cache) {
     try {
       const hit = cache.get(ck);
@@ -914,7 +938,7 @@ function doGet(e) {
   return json_({
     ok: true,
     service: 'YMBike 판매상담 앱 시트 연동',
-    version: 5,
+    version: 6,
     actions: ['boot', 'recommend', 'summary', 'delivery']
   });
 }
@@ -968,7 +992,7 @@ function doPost(e) {
 
 /* 머리글이 비어 있으면 채워 주는 공통 함수 */
 function getSheetWithHeaders_(sheetName, headers) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = db_();
   let sh = findSheet_(ss, sheetName);
   if (!sh) sh = ss.insertSheet(sheetName);
 
