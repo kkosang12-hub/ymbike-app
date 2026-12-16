@@ -1486,7 +1486,9 @@
     }
     if (DELIVERY.state === "bad") {
       return '<div class="dcard warn"><b>코드를 다시 확인해 주세요</b><div class="small mt4">' + esc(DELIVERY.err) +
-        '</div><div class="tiny muted mt4">스티커 예: YM-2612-001 (YM-연월-번호)</div></div>';
+        '</div><div class="tiny muted mt4">스티커 예: YM-2612-001 (YM-연월-번호)</div>' +
+        '<div class="row mt10"><input id="gcode" type="text" placeholder="YM-2612-001" autocapitalize="characters" autocomplete="off" value="' + esc(DELIVERY.code) + '">' +
+        '<button class="btn btn-dark" type="button" data-act="gb-verify" style="flex:none">다시 확인</button></div></div>';
     }
     if (DELIVERY.state === "have") {
       return '<div class="dcard ok"><div class="dcard-badge">' + ic("check") + "이미 내 차고에 있는 자전거</div>" +
