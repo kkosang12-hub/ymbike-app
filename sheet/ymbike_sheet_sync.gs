@@ -1,19 +1,23 @@
 /* ============================================================================
-   유명바이크(YMBike) 판매상담 앱 ↔ 구글 시트 연동  —  Google Apps Script   (v6)
+   유명바이크(YMBike) 판매상담 앱 ↔ 구글 시트 연동  —  Google Apps Script   (v7)
    ----------------------------------------------------------------------------
    ※ 이 파일은 "구글 시트에 붙이는 코드"입니다. 유명바이크 앱(웹앱)에 넣는 코드가 아닙니다.
-   ※ [v6] 이제 판매상담 앱은 전용 시트 '유명바이크 판매상담 DB' 하나만 읽고 씁니다.
+   ※ [v7] 이제 판매상담 앱은 전용 시트 '유명바이크 판매상담 DB' 하나만 읽고 씁니다.
       · 판매용재고 · 공임표 · 출고인증 · 출고등록 · 앱접수 · 고객등록 (모두 그 시트의 탭)
       · 업무관리 시트('유명바이크 업무관리 DB 시험판 > 재고관리표 ver2')는 읽지 않습니다.
         (전용 시트에 '판매용재고' 탭이 없을 때만 예비로 옛 재고관리표를 읽습니다)
       · 토큰 없이 부르면 손님용 공개 정보만 (재고 수량·위치 없음)
       · 매장 직원 토큰을 함께 보내면 1층/복층/2층조립/4층박스 위치별 수량까지 반환 (판매상담용)
 
-   [v6 공개 엔드포인트 — doGet]
+   [v7 공개 엔드포인트 — doGet]
    · ?action=boot                  → 공임표(6행) + 갱신시각 만. 아주 작은 응답 (CacheService 캐시)
-   · ?action=recommend&genre=...   → 판매용재고에서 총재고>0 인 차량만 걸러
+   · ?action=recommend&cat=로드,하이브리드
+                                   → 판매용재고에서 총재고>0 인 차량만 걸러
                                       조건에 맞는 최대 15대(limit=1~30) 반환 (CacheService 캐시)
+                                      cat: 장르 다중 선택 — 카테고리 이름을 쉼표로 (로드,MTB,전기자전거 …)
+                                           고른 것 중 '어느 하나'에 속하면 후보 (없으면 전체)
                                       genre: all | road | gravel | mtb | hybrid | folding | kids | ebike | commute
+                                           (cat 을 안 보냈을 때의 필터 · 프레임/안장 계산의 기준 장르)
                                       height(cm) · inseam(cm 선택) · posture(comfort|balanced|race)
                                       · size(사이즈 글자 또는 숫자) · frame(목표 프레임 cm)
                                       · bMin / bMax (예산 원 단위 범위 — 예: 500000 / 1000000)
@@ -53,7 +57,7 @@ const SHEET_CUSTOMERS = '고객등록';
 const SHEET_DELIVERY  = '출고인증';   // 출고 코드 대장 (유명바이크 발급)
 const SHEET_ACTIVATE  = '출고등록';   // 손님이 앱에서 인증한 기록
 
-/* ---------------- 판매상담 앱 전용 시트 (v6) ----------------
+/* ---------------- 판매상담 앱 전용 시트 (v7) ----------------
    유명바이크 판매상담 DB — 이 시트 하나만 읽고 씁니다.
    https://docs.google.com/spreadsheets/d/1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY/edit */
 const DB_BOOK_ID   = '1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY';
@@ -221,7 +225,7 @@ function readFees_() {
 
 function getBoot_() {
   const cache = scriptCache_();
-  const key = 'ymb:v6:boot';
+  const key = 'ymb:v7:boot';
   if (cache) {
     try {
       const hit = cache.get(key);
@@ -231,7 +235,7 @@ function getBoot_() {
   const fees = readFees_();
   const body = {
     ok: true,
-    version: 6,
+    version: 7,
     updated: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'),
     countFees: fees.length,
     fees: fees
@@ -269,7 +273,7 @@ function parseRanges_(s) {
 }
 
 function readSanitizedInventory_() {
-  /* v6: 판매상담 전용 시트의 '판매용재고' 를 읽습니다. 탭이 없을 때만 옛 재고관리표로 대신합니다. */
+  /* v7: 판매상담 전용 시트의 '판매용재고' 를 읽습니다. 탭이 없을 때만 옛 재고관리표로 대신합니다. */
   let sh = findSheet_(db_(), DB_INVENTORY);
   if (!sh) {
     try { sh = findSheet_(SpreadsheetApp.openById(SRC_BOOK_ID), SRC_INVENTORY); } catch (ignore) {}
@@ -363,14 +367,14 @@ function chunkItems_(arr, maxLen) {
 
 function getSanitizedInventory_() {
   const cache = scriptCache_();
-  const metaKey = 'ymb:v6:inv:meta';
+  const metaKey = 'ymb:v7:inv:meta';
   if (cache) {
     try {
       const metaTxt = cache.get(metaKey);
       if (metaTxt) {
         const meta = JSON.parse(metaTxt);
         const keys = [];
-        for (let i = 0; i < meta.n; i++) keys.push('ymb:v6:inv:' + i);
+        for (let i = 0; i < meta.n; i++) keys.push('ymb:v7:inv:' + i);
         const got = cache.getAll(keys);
         let ok = true, all = [];
         for (let i = 0; i < meta.n; i++) {
@@ -387,7 +391,7 @@ function getSanitizedInventory_() {
     try {
       const chunks = chunkItems_(arr, CACHE_CHUNK);
       const map = {};
-      for (let i = 0; i < chunks.length; i++) map['ymb:v6:inv:' + i] = chunks[i];
+      for (let i = 0; i < chunks.length; i++) map['ymb:v7:inv:' + i] = chunks[i];
       cache.putAll(map, CACHE_TTL_INV);
       cache.put(metaKey, JSON.stringify({ n: chunks.length }), CACHE_TTL_INV);
     } catch (ignore) {}
@@ -418,10 +422,31 @@ const GENRE_CATS = {
 };
 const POSTURES = { comfort: 1, balanced: 1, race: 1 };
 
+/* cat=로드,하이브리드 → ['로드','하이브리드']
+   (쉼표·가운데점·세로줄 모두 구분자로 받고, 중복·빈값은 지우며 최대 12개) */
+function parseCatList_(raw) {
+  const t = trim_(raw);
+  if (!t) return [];
+  const out = [];
+  const parts = t.replace(/[·|/]/g, ',').split(',');
+  for (let i = 0; i < parts.length && out.length < 12; i++) {
+    const c = trim_(parts[i]).slice(0, 20);
+    if (!c) continue;
+    if (c === '전체' || c === 'all') return [];   /* 전체 = 필터 없음 */
+    let dup = false;
+    for (let k = 0; k < out.length; k++) if (out[k] === c) dup = true;
+    if (!dup) out.push(c);
+  }
+  return out;
+}
+
 function parseRecQuery_(p) {
   p = p || {};
   const gRaw = trim_(p.genre || p.purpose).toLowerCase();
   const genre = (gRaw === 'all' || gRaw === '전체') ? '' : (GENRE_ALIAS[gRaw] || '');
+  /* 장르 다중 선택 — 앱이 cat=로드,하이브리드 처럼 쉼표로 이어 보냅니다.
+     cat 이 오면 이 목록으로 거르고, genre 는 프레임·안장 계산용 대표 장르로만 씁니다. */
+  const catList = parseCatList_(p.cat || p.cats || p.category);
   const posture = POSTURES[trim_(p.posture)] ? trim_(p.posture) : 'balanced';
   let brake = trim_(p.brake || 'all').toLowerCase();
   if (brake !== 'disc' && brake !== 'rim') brake = 'all';
@@ -444,6 +469,7 @@ function parseRecQuery_(p) {
   const limit = Math.max(1, Math.min(REC_LIMIT_MAX, limitRaw > 0 ? limitRaw : REC_LIMIT_DEF));
   return {
     genre: genre,
+    catList: catList,
     height: clampNum_(p.height, 90, 220, 0),
     inseam: clampNum_(p.inseam, 50, 130, 0),
     posture: posture,
@@ -616,7 +642,9 @@ function fitTarget_(q) {
 /* 조건에 맞는 추천 계산 — 판매상담용. 최대 limit(기본 15)대.
    직원 토큰이 있으면 위치별 재고 수량을, 없으면 공개 필드만 반환합니다. */
 function pickRecommend_(list, q, staff) {
-  const cats = GENRE_CATS[q.genre] || null;
+  /* cat=로드,하이브리드 처럼 여러 장르를 받으면 그 중 어느 하나에 속하면 후보입니다. */
+  const cats = (q.catList && q.catList.length) ? q.catList : (GENRE_CATS[q.genre] || null);
+  const mainCat = (GENRE_CATS[q.genre] && GENRE_CATS[q.genre][0]) || (cats ? cats[0] : '');
   const t = fitTarget_(q);
   const rows = [];
   const h = q.height;
@@ -643,10 +671,10 @@ function pickRecommend_(list, q, staff) {
     let score = 0;
     const reasons = [];
 
-    /* 카테고리 가중치 — 대표 카테고리를 우선하되 보조 카테고리도 후보 */
+    /* 카테고리 가중치 — 대표 카테고리를 우선하되 같이 고른 장르도 후보 */
     if (cats) {
-      if (it.cat === cats[0]) score += 30;
-      else score += 6;
+      if (it.cat === mainCat) score += 30;
+      else score += 12;
     } else if (h >= 160) {
       /* 장르 '전체'로 볼 때는 성인용 장르를 먼저 — 아동·주니어는 뒤로 보냅니다. */
       if (it.cat === '아동용' || it.cat === '주니어') score -= 25;
@@ -807,10 +835,10 @@ function getRecommend_(params) {
   const q = parseRecQuery_(params);
   const staff = isStaff_(params && params.token);
   const keyObj = [
-    q.genre, q.height, q.inseam, q.posture, q.budget, q.bMin, q.bMax, q.limit,
+    q.genre, (q.catList || []).join(','), q.height, q.inseam, q.posture, q.budget, q.bMin, q.bMax, q.limit,
     q.brake, q.material, q.size, q.frame, staff ? 'S' : 'P'
   ].join('|');
-  const ck = 'ymb:v6:rec:' + digest_(keyObj);
+  const ck = 'ymb:v7:rec:' + digest_(keyObj);
   const cache = scriptCache_();
   if (cache) {
     try {
@@ -849,7 +877,7 @@ function getSummary_(params) {
     return json_({ ok: false, staff: false, error: 'unauthorized' });
   }
   const cache = scriptCache_();
-  const ck = 'ymb:v6:sum';
+  const ck = 'ymb:v7:sum';
   if (cache) {
     try {
       const hit = cache.get(ck);
@@ -938,7 +966,7 @@ function doGet(e) {
   return json_({
     ok: true,
     service: 'YMBike 판매상담 앱 시트 연동',
-    version: 6,
+    version: 7,
     actions: ['boot', 'recommend', 'summary', 'delivery']
   });
 }
@@ -1107,6 +1135,15 @@ function 테스트_부팅() {
 function 테스트_추천() {
   const res = getRecommend_({ genre: 'road', height: '173', inseam: '79', posture: 'balanced', bMin: '1000000', bMax: '2000000', limit: '15' }).getContent();
   Logger.log('추천 응답(%s자): %s', res.length, res);
+}
+
+/* 장르 다중 선택(cat=로드,하이브리드) 확인 */
+function 테스트_추천_장르여러개() {
+  const res = getRecommend_({ cat: '로드,하이브리드', genre: 'road', height: '173', limit: '10' }).getContent();
+  const d = JSON.parse(res);
+  Logger.log('다중 장르: ok=%s count=%s cats=%s', d.ok, d.count,
+    (d.items || []).map(function (x) { return x.category; }).join('/'));
+  Logger.log(res.slice(0, 800));
 }
 
 function 테스트_추천_직원() {
