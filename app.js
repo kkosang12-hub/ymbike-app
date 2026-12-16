@@ -3611,10 +3611,10 @@
     }
     const d = INV.data;
     if (!d) {
-      if (INV.loading) {
+      if (!INV.err) {
         h += '<div class="card"><div class="flex center gap10"><span class="spin"></span><div><b>매장 재고를 불러오고 있습니다…</b><div class="tiny muted">시트의 재고관리표 ver2 기준</div></div></div></div>';
       } else {
-        h += '<div class="note warn">' + ic("alert") + "<div>" + esc(INV.err || "재고 정보를 아직 받지 못했습니다.") + "</div></div>" +
+        h += '<div class="note warn">' + ic("alert") + "<div>" + esc(INV.err) + "</div></div>" +
           '<button class="btn btn-dark btn-block mt10" type="button" data-act="inv-reload">' + ic("download") + "다시 불러오기</button>";
       }
       return h;
