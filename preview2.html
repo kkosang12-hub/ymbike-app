@@ -14,6 +14,7 @@
 </div>
 <script>
 var m = location.search.match(/[?&]h=([^&]+)/);
-if (m) document.getElementById('f').src = './index.html' + decodeURIComponent(m[1]);
+var q = m ? decodeURIComponent(m[1]) : '#/home';
+document.getElementById('f').src = './index.html?t=' + Date.now() + (q.charAt(0) === '#' ? q : '&' + q.replace(/^\?/, ''));
 </script>
 </body></html>
