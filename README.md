@@ -75,24 +75,26 @@ v6부터 이 시트 하나만 읽고 씁니다. 옛 `유명바이크 고객앱 D
 **응답 필드** — 공개: `brand, model, category, size, color, price, recommendedHeight, frameNote, drive, brake, frame, weight, inStock, fitMatchReason`.
 직원 토큰이 맞을 때만 추가: `locations { f1, loft, f2, box4, total }`, `stockNote`(“총 3대 (복층 1 · 2층조립 1 · 4층박스 1)”).
 
-**내보내지 않는 것** — 재고관리표의 비고(공급가·메모)·MY·SKU·위치확인 등 내부 열,
+**내보내지 않는 것** — 판매용재고의 내부 열(구 재고관리표의 비고(공급가·메모)·MY·SKU·위치확인 등 내부 열,
 토큰 없는 요청의 위치별 수량, 앱접수·고객등록·출고등록의 손님 이름·연락처, 전체 재고 목록(최대 30대까지).
 
-### 실측 (2026-12-16 21:3x, `curl -w`)
+### 실측 (2026-12-16 22:2x · 전용 시트 v6, `curl -w`)
 
-- `action=boot`: **1.10 / 1.13 / 1.33초** (따뜻한 캐시) · 첫 콜드 2.45초
-- `action=recommend`: **1.01 / 1.06 / 1.20 / 1.26초** (같은 조건 캐시 3분, 재고 청크 10분)
-- `action=summary`: **1.06초** (캐시) — 첫 계산은 3.5초까지
-- 브라우저 `window.__ymBoot`: 1.59 / 1.61초 (탭 로드 시 네트워크 포함)
+- `action=boot`: **0.92 / 1.13 / 1.21 / 1.75초** (따뜻한 캐시) · 첫 콜드 2.71초
+- `action=recommend`: **1.08 / 1.13초** (같은 조건 캐시 3분, 재고 청크 10분) · 첫 콜드 2.19초
+- `action=summary`(직원): **1.10초** — 235모델 741대 · 1층 223 복층 113 2층조립 207 4층박스 198
+- `action=delivery`: 2.38초(콜드) — `YM-DEMO-001` 정상 응답
+- 브라우저 `window.__ymBoot`: 1.86초 (탭 로드 시 네트워크 포함)
 
-## 배포 상태 (2026-12-16 21:27)
+## 배포 상태 (2026-12-16 22:20)
 
 | 항목 | 값 |
 | --- | --- |
 | 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=39` · 서비스워커 캐시 `ymbike-v40` |
-| Apps Script | 프로젝트 `YMBike 고객앱` (`18U9iiXITwovwzOSCMHzcCeTyqvJhriimorq7jLLbD7GB_p7re3j54K1t`) · 배포 **버전 9** · 실행 01026007046a@gmail.com · 액세스 모든 사용자 |
-| 웹 앱 URL | `https://script.google.com/macros/s/AKfycbzaNAA1a_LJQ2zs5M56MmvE3Lk0VaxtQEBvepOXpcIOsb1HyPKs8yuA25xkGVJw8HRQOQ/exec` (`config.js`의 `sheetApiUrl`) |
-| 코드판 | `sheet/ymbike_sheet_sync.gs` = `downloads/ymbike_sheet_sync.gs` (v5) |
+| Apps Script | 프로젝트 `YMBike 고객앱` (`18U9iiXITwovwzOSCMHzcCeTyqvJhriimorq7jLLbD7GB_p7re3j54K1t`) · 배포 **버전 10** · 실행 01026007046a@gmail.com · 액세스 모든 사용자 |
+| 웹 앱 URL | `https://script.google.com/macros/s/AKfycbzaNAA1a_LJQ2zs5M56MmvE3Lk0VaxtQEBvepOXpcIOsb1HyPKs8yuA25xkGVJw8HRQOQ/exec` (`config.js`의 `sheetApiUrl`, 그대로) |
+| 시트 | `유명바이크 판매상담 DB` `1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY` (소유 kkosang12, 실행계정 writer) |
+| 코드판 | `sheet/ymbike_sheet_sync.gs` = `downloads/ymbike_sheet_sync.gs` (v6) |
 
 코드를 고친 뒤에는 Apps Script에서 **배포 → 배포 관리 → 수정 → 버전: 새 버전** 으로 다시 배포해야 반영됩니다.
 편집기에서는 `테스트_부팅()` · `테스트_추천()` · `테스트_추천_직원()` · `테스트_요약()`으로 확인할 수 있습니다.
