@@ -69,17 +69,18 @@ https://kkosang12-hub.github.io/ymbike-ops/#/sale?brand=<브랜드>&model=<모�
 **내보내지 않는 것** — 재고관리표의 비고(공급가·메모)·MY·SKU·위치확인 등 내부 열,
 토큰 없는 요청의 위치별 수량, 앱접수·고객등록·출고등록의 손님 이름·연락처, 전체 재고 목록(최대 30대까지).
 
-### 실측 (2026-12-16 21:2x, `curl -w`)
+### 실측 (2026-12-16 21:3x, `curl -w`)
 
-- `action=boot`: **0.82 / 0.97 / 1.09 / 1.18 / 1.24초** (캐시 적중)
-- `action=recommend`: **1.01 / 1.14 / 1.26초** (같은 조건 캐시 3분, 재고 청크 10분)
-- 브라우저 `window.__ymBoot`: 1.586초 (첫 로드 콜드)
+- `action=boot`: **1.10 / 1.13 / 1.33초** (따뜻한 캐시) · 첫 콜드 2.45초
+- `action=recommend`: **1.01 / 1.06 / 1.20 / 1.26초** (같은 조건 캐시 3분, 재고 청크 10분)
+- `action=summary`: **1.06초** (캐시) — 첫 계산은 3.5초까지
+- 브라우저 `window.__ymBoot`: 1.59 / 1.61초 (탭 로드 시 네트워크 포함)
 
 ## 배포 상태 (2026-12-16 21:27)
 
 | 항목 | 값 |
 | --- | --- |
-| 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=35` · 서비스워커 캐시 `ymbike-v36` |
+| 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=39` · 서비스워커 캐시 `ymbike-v40` |
 | Apps Script | 프로젝트 `YMBike 고객앱` (`18U9iiXITwovwzOSCMHzcCeTyqvJhriimorq7jLLbD7GB_p7re3j54K1t`) · 배포 **버전 9** · 실행 01026007046a@gmail.com · 액세스 모든 사용자 |
 | 웹 앱 URL | `https://script.google.com/macros/s/AKfycbzaNAA1a_LJQ2zs5M56MmvE3Lk0VaxtQEBvepOXpcIOsb1HyPKs8yuA25xkGVJw8HRQOQ/exec` (`config.js`의 `sheetApiUrl`) |
 | 코드판 | `sheet/ymbike_sheet_sync.gs` = `downloads/ymbike_sheet_sync.gs` (v5) |
