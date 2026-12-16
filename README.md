@@ -113,7 +113,7 @@ weather: {
 | --- | --- |
 | 시트 | [유명바이크 고객앱 DB](https://docs.google.com/spreadsheets/d/1VeOvyDcTxV2ojv9X7q1F2iAX8W207fk0Cfurd3XhF7w/edit) (탭: 공임표·앱접수·고객등록·출고인증·출고등록 등) + 재고 원본 **유명바이크 업무관리 DB 시험판** `재고관리표 ver2` |
 | 시트 소유 | 01026007046a@gmail.com · 편집자 kkosang12@gmail.com |
-| 웹 앱 | Apps Script 프로젝트 `YMBike 고객앱` (`18U9iiXITwovwzOSCMHzcCeTyqvJhriimorq7jLLbD7GB_p7re3j54K1t`) / 배포 `YMBike 고객앱 v4 (boot·recommend·delivery)` · 버전 4 (2026-12-16 17:51 배포) · 실행: 01026007046a@gmail.com · 액세스: 모든 사용자 |
+| 웹 앱 | Apps Script 프로젝트 `YMBike 고객앱` (`18U9iiXITwovwzOSCMHzcCeTyqvJhriimorq7jLLbD7GB_p7re3j54K1t`) / 배포 `YMBike 고객앱 v4 (boot·recommend·delivery)` · 버전 5 (2026-12-16 17:56 배포) · 실행: 01026007046a@gmail.com · 액세스: 모든 사용자 |
 | 앱 설정 | `config.js`의 `sheetApiUrl`에 `/exec` URL 입력됨 |
 | 코드판 | `ymbike_sheet_sync.gs` **v4** — `action=boot`(공임표) · `action=recommend`(업무관리 DB `재고관리표 ver2` 서버 필터, 최대 5대) · `action=delivery`(출고 코드 1건) · `doPost`(문의·고객등록·출고 인증) · 저장소 `sheet/ymbike_sheet_sync.gs` / `downloads/ymbike_sheet_sync.gs` |
 | 출고 탭 | `출고인증`(머리글 + 데모 `YM-DEMO-001` + 스티커 코드 `YM-2612-001~012`) · `출고등록` — 2026-12-16 생성 완료 |
@@ -122,7 +122,7 @@ weather: {
 - 손님이 앱 `문의·예약`에서 보낸 내용은 시트 `앱접수` 탭에 한 줄씩 쌓입니다(처리상태 기본값 `신규`).
 - 앱 첫 화면의 `10초 간편 등록`은 시트 `고객등록` 탭(등록일시·닉네임·본명·연락처·보유자전거·주용도·동의여부)에 쌓입니다. 없는 탭이면 자동으로 만들고 머리글을 붙입니다.
 - `Code.gs`를 고친 뒤에는 Apps Script에서 **배포 → 배포 관리 → 수정 → 버전: 새 버전**으로 다시 배포해야 앱에 반영됩니다.
-- **배포 상태 (2026-12-16 17:51):** Apps Script **v4** 배포 완료(버전 4). `doGet?action=boot` 800B, `action=recommend` 최대 5대, `action=delivery&code=YM-2612-001` 1건 반환, 기본 주소는 안내 JSON(108B)만 반환합니다. 코드를 고친 뒤에는 배포 → 배포 관리 → 수정 → 버전: 새 버전으로 다시 배포해야 반영됩니다.
+- **배포 상태 (2026-12-16 17:56):** Apps Script **v4** 배포 완료(버전 4). `doGet?action=boot` 800B, `action=recommend` 최대 5대, `action=delivery&code=YM-2612-001` 1건 반환, 기본 주소는 안내 JSON(108B)만 반환합니다. 코드를 고친 뒤에는 배포 → 배포 관리 → 수정 → 버전: 새 버전으로 다시 배포해야 반영됩니다.
 - v4 코드는 `downloads/ymbike_sheet_sync.gs` / `sheet/ymbike_sheet_sync.gs`에 있습니다. 편집기에서 `테스트_부팅()` · `테스트_추천()` · `테스트_출고코드()`로 확인할 수 있습니다.
 
 ## 구조
