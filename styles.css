@@ -1121,4 +1121,6 @@ body.drawer-open{overflow:hidden}
 .fs-quick .seg { gap:3px; padding:3px; border-radius:12px; }
 .fs-quick .seg button { height:30px; font-size:calc(11.5px * var(--fs,1)); border-radius:9px; }
 .fs-seg button { font-family:var(--font); }
+.res-bar .rb-r { white-space:nowrap; }
+.res-bar { flex-wrap:wrap; row-gap:2px; }
 .fs-seg button.active { background:var(--teal); color:#1E293B; box-shadow:0 4px 10px -6px rgba(85,203,205,.9); }
