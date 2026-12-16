@@ -34,9 +34,10 @@ window.YMBIKE_CONFIG = {
      --------------------------------------------------------
      downloads/ymbike_sheet_sync.gs 를 시트에 붙여 배포하면 나오는
      "웹 앱 URL"(https://script.google.com/macros/s/..../exec)을 넣으세요.
-     · 비워 두면 앱에 내장된 재고 스냅샷(507대)으로 그대로 동작합니다.
-     · 채우면 앱이 켜질 때 시트의 보유재고·공임표를 받아 교체하고,
-       문의·예약을 시트 '앱접수'로 보낼 수 있습니다. */
+     · 채우면 앱이 켜질 때 아주 작은 action=boot(공임표·갱신시각)만 받고,
+       자전거 추천은 action=recommend 로 서버에서 최대 5대만 받아옵니다.
+       문의·예약은 시트 '앱접수'로 접수됩니다.
+     · 비워 두면 공임표는 내장 기본값, 추천은 내장 대표 모델 기준으로만 동작합니다. */
   sheetApiUrl: "https://script.google.com/macros/s/AKfycbzaNAA1a_LJQ2zs5M56MmvE3Lk0VaxtQEBvepOXpcIOsb1HyPKs8yuA25xkGVJw8HRQOQ/exec",
 
   weather: {
