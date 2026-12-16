@@ -1,34 +1,55 @@
 /* ============================================================================
-   유명바이크(YMBike) 고객앱 ↔ 구글 시트 연동  —  Google Apps Script   (v3)
+   유명바이크(YMBike) 고객앱 ↔ 구글 시트 연동  —  Google Apps Script   (v4)
    ----------------------------------------------------------------------------
    ※ 이 파일은 "구글 시트에 붙이는 코드"입니다. 유명바이크 앱(웹앱)에 넣는 코드가 아닙니다.
+   ※ 고객앱이 붙어 있는 시트: 유명바이크 고객앱 DB (공임표 · 앱접수 · 고객등록 · 출고인증 · 출고등록)
+   ※ 재고 추천은 '유명바이크 업무관리 DB 시험판' 의 '재고관리표 ver2' 를 서버에서만 읽고,
+      손님에게는 조건에 맞는 최대 5대의 공개 정보만 돌려줍니다.
 
-   [설치 순서]
-   1. 유명바이크_고객앱_시트초기데이터.xlsx 를 구글 드라이브에 올리고 → "Google 스프레드시트로 열기"
-      (시트 이름을 그대로 두세요: 보유재고 / 공임표 / 앱접수 / 고객등록 / 출고인증 / 출고등록)
-   2. 시트 상단 메뉴 확장 프로그램 → Apps Script
-   3. 이 파일 내용 전체를 Code.gs 에 붙여넣고 저장(Ctrl+S)
-   4. 오른쪽 위 배포 → 배포 관리 → (기존 배포) 수정 → 버전: "새 버전" → 배포
+   [v4 공개 엔드포인트 — doGet]
+   · ?action=boot                  → 공임표(6행) + 갱신시각 만. 아주 작은 응답 (CacheService 캐시)
+   · ?action=recommend&genre=...   → 재고관리표 ver2 에서 총재고>0 인 차량만 걸러
+                                      조건에 맞는 최대 5대의 안전한 필드만 반환 (CacheService 캐시)
+                                      genre: road | gravel | mtb | hybrid | folding | kids | ebike | commute
+                                      height(cm) · inseam(cm 선택) · posture(comfort|balanced|race)
+                                      · size(사이즈 글자 또는 숫자) · frame(목표 프레임 cm)
+                                      · budget(all|b30|b60|b120|b120p 또는 숫자) · brake(all|disc|rim)
+                                      · material(all|alu|carbon|steel)
+   · ?action=delivery&code=YM-...  → 요청한 출고 코드 1건만 (고객명·연락처 제외)
+   · 그 외 / 기본 주소          → 안내 JSON 만. 전체 재고 목록은 절대 반환하지 않습니다.
+
+   [절대 내보내지 않는 것]
+   · 재고관리표 ver2 의 '비고'(공급가·메모), 1층/복층/2층조립/4층박스 수량, MY(연식), SKU,
+     위치확인·가격표·관련링크 등 내부 열
+   · 앱접수 / 고객등록 / 출고등록 시트의 모든 행 (손님 이름·연락처)
+   · 전체 재고 목록 (요청해도 최대 5대, 공개 필드만)
+
+   [설치/재배포 순서]
+   1. 시트 상단 메뉴 확장 프로그램 → Apps Script
+   2. 이 파일 내용 전체를 Code.gs 에 붙여넣고 저장(Ctrl+S)
+   3. 오른쪽 위 배포 → 배포 관리 → (기존 배포) 수정 → 버전: "새 버전" → 배포
       · 다음 사용자로 실행: 나
       · 액세스 권한: 모든 사용자
-      → 웹 앱 URL(https://script.google.com/macros/s/..../exec)은 그대로 씁니다 (URL이 바뀌지 않습니다).
-   5. 처음 한 번은 편집기에서 함수 `시트_준비()` 를 실행하면 출고인증·출고등록 탭과 머리글이 자동으로 만들어집니다.
-
-   [중요 — 공개 범위]
-   · 웹 앱 URL을 아는 사람은 누구나 doGet 으로 보유재고·공임표(그리고 출고 코드 1건 확인)를 읽을 수 있습니다.
-     따라서 보유재고 / 공임표 / 출고인증 시트에는 공급가·도매가·마진·창고 위치 같은 내부 정보를 넣지 마세요.
-   · doGet 은 앱접수·고객등록 시트를 절대 읽지 않습니다.
-   · doGet 은 출고인증에서 "요청한 코드 1건"만 돌려주며, 고객명·연락처는 절대 포함하지 않습니다.
-     (스티커의 QR을 찍은 손님에게 그 자전거 정보만 보여주기 위함입니다.)
+      → 웹 앱 URL(https://script.google.com/macros/s/..../exec)은 그대로 씁니다.
+   4. 편집기에서 테스트_부팅() / 테스트_추천() 을 실행해 응답을 확인할 수 있습니다.
    ============================================================================ */
 
-/* ---------------- 시트 이름 (바꾸면 연동이 끊깁니다) ---------------- */
-const SHEET_INVENTORY = '보유재고';
+/* ---------------- 시트 이름 (고객앱 DB — 바꾸면 연동이 끊깁니다) ---------------- */
 const SHEET_FEES      = '공임표';
 const SHEET_INBOX     = '앱접수';
 const SHEET_CUSTOMERS = '고객등록';
 const SHEET_DELIVERY  = '출고인증';   // 출고 코드 대장 (유명바이크 발급)
 const SHEET_ACTIVATE  = '출고등록';   // 손님이 앱에서 인증한 기록
+
+/* ---------------- 재고 원본 (업무관리 DB 시험판 — 서버에서만 읽습니다) ---------------- */
+const SRC_BOOK_ID   = '1EwW4cT69Lfk64CPeR99_8BqL3QQ5Itqj1CXgKUpv-ls';
+const SRC_INVENTORY = '재고관리표 ver2';
+
+/* ---------------- 캐시 ---------------- */
+const CACHE_TTL_BOOT = 300;   // 5분 (공임표·갱신시각)
+const CACHE_TTL_INV  = 300;   // 5분 (안전하게 정리한 재고 목록 청크)
+const CACHE_TTL_REC  = 120;   // 2분 (같은 조건 추천 결과)
+const CACHE_CHUNK    = 80000; // CacheService 값 100KB 상한 아래 안전선
 
 /* 앱접수 시트에 들어갈 열 순서 (시트 1행과 같아야 합니다) */
 const INBOX_HEADERS = ['접수일시', '구분', '고객명', '연락처', '선택모델_항목', '내용', '처리상태'];
@@ -46,131 +67,689 @@ const ACTIVATE_HEADERS = ['등록일시', '출고코드', '고객명', '연락�
 const DEFAULT_STATUS = '신규';
 const DEFAULT_CHECKUP = '미사용';
 
-/* ---------------- 공통: 시트 → 객체 배열 ---------------- */
-function readTable_(sheetName) {
-  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
+/* ---------------- 공통 도구 ---------------- */
+function json_(obj) {
+  return text_(JSON.stringify(obj));
+}
+function text_(str) {
+  return ContentService
+    .createTextOutput(str)
+    .setMimeType(ContentService.MimeType.JSON);
+}
+function normHeader_(v) {
+  return String(v == null ? '' : v).replace(/[\s\u00a0"'`]/g, '');
+}
+function normCode_(v) {
+  return String(v == null ? '' : v).toUpperCase().replace(/\s+/g, '').replace(/[^A-Z0-9-]/g, '');
+}
+function trim_(v) {
+  return String(v == null ? '' : v).trim();
+}
+function num_(v) {
+  if (v === null || v === undefined || v === '') return 0;
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  const n = Number(String(v).replace(/[^0-9.\-]/g, ''));
+  return isFinite(n) ? n : 0;
+}
+function clampNum_(v, lo, hi, def) {
+  const n = Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, ''));
+  if (!isFinite(n) || n === 0) return def;
+  return Math.max(lo, Math.min(hi, n));
+}
+function scriptCache_() {
+  try { return CacheService.getScriptCache(); } catch (ignore) { return null; }
+}
+function digest_(str) {
+  try {
+    const d = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, String(str));
+    let out = '';
+    for (let i = 0; i < d.length; i++) out += ('0' + (d[i] & 0xff).toString(16)).slice(-2);
+    return out;
+  } catch (ignore) { return 'h' + String(str).length; }
+}
+
+/* ---------------- 시트 이름 찾기 (공백·대소문자 조금 달라도) ---------------- */
+function findSheet_(ss, name) {
+  if (!ss) return null;
+  let sh = ss.getSheetByName(name);
+  if (sh) return sh;
+  const want = normHeader_(name);
+  const list = ss.getSheets();
+  for (let i = 0; i < list.length; i++) {
+    if (normHeader_(list[i].getName()) === want) return list[i];
+  }
+  return null;
+}
+
+/* 고객앱 DB(이 스크립트가 붙은 시트)에서 표를 읽어 객체 배열로 */
+function readActiveTable_(sheetName) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = findSheet_(ss, sheetName);
   if (!sh) return [];
-  const values = sh.getDataRange().getValues();
+  const values = sh.getDataRange().getDisplayValues();
   if (values.length < 2) return [];
-
-  const headers = values[0].map(function (h) { return String(h).trim(); });
+  const headers = values[0].map(function (h) { return trim_(h); });
   const out = [];
-
   for (let r = 1; r < values.length; r++) {
     const row = values[r];
-    let hasValue = false;
-    for (let c = 0; c < row.length; c++) {
-      if (String(row[c]).trim() !== '') { hasValue = true; break; }
-    }
-    if (!hasValue) continue;
-
+    let has = false;
+    for (let c = 0; c < row.length; c++) { if (trim_(row[c]) !== '') { has = true; break; } }
+    if (!has) continue;
     const obj = {};
-    for (let c = 0; c < headers.length; c++) {
-      let v = row[c];
-      if (v instanceof Date) {
-        v = Utilities.formatDate(v, 'Asia/Seoul', 'yyyy-MM-dd');
-      }
-      obj[headers[c]] = typeof v === 'string' ? v.trim() : v;
-    }
+    for (let c = 0; c < headers.length; c++) obj[headers[c]] = trim_(row[c]);
     out.push(obj);
   }
   return out;
 }
 
-/* 판매가·공임처럼 숫자여야 하는 칸을 숫자로 정리 */
-function toNumber_(v) {
-  if (v === null || v === undefined || v === '') return '';
-  if (typeof v === 'number') return v;
-  const n = Number(String(v).replace(/[^0-9.\-]/g, ''));
-  return isNaN(n) || n === 0 ? String(v).trim() : n;
-}
-
-/* 출고 코드 정리 (공백·소문자 허용) */
-function normCode_(v) {
-  return String(v || '').toUpperCase().replace(/\s+/g, '').replace(/[^A-Z0-9-]/g, '');
-}
-
-/* 출고 코드 1건 찾기 — 고객명은 돌려주지 않습니다 */
-function findDelivery_(code) {
-  const rows = readTable_(SHEET_DELIVERY);
+/* ============================================================================
+   공임표 (고객앱 DB) — 부팅용 아주 가벼운 응답
+   ============================================================================ */
+function readFees_() {
+  const rows = readActiveTable_(SHEET_FEES);
+  const out = [];
   for (let i = 0; i < rows.length; i++) {
-    if (normCode_(rows[i]['출고코드']) === code) return rows[i];
-  }
-  return null;
-}
-
-/* ---------------- GET: 앱이 재고·공임·출고코드를 읽어감 ---------------- */
-function doGet(e) {
-  const params = (e && e.parameter) || {};
-  const action = String(params.action || '').trim();
-
-  /* 출고 코드 확인: ?action=delivery&code=YM-2612-001
-     → 요청한 코드 1건만 돌려줍니다 (고객명·연락처 제외). */
-  if (action === 'delivery' || params.code) {
-    const code = normCode_(params.code);
-    if (!code) {
-      return json_({ ok: false, error: '코드가 없습니다.' });
-    }
-    const row = findDelivery_(code);
-    if (!row) {
-      return json_({ ok: true, code: code, delivery: null });
-    }
-    return json_({
-      ok: true,
-      code: code,
-      delivery: {
-        code: code,
-        brand: row['브랜드'] || '',
-        model: row['모델명'] || '',
-        tire: row['타이어'] || '',
-        serial: row['차대번호'] || '',
-        deliveredAt: row['출고일'] || '',
-        checkup: row['무상점검상태'] || DEFAULT_CHECKUP
-      }
+    const r = rows[i];
+    const item = trim_(r['항목'] || r['item']);
+    if (!item) continue;
+    const feeRaw = (r['공임(원)'] !== undefined) ? r['공임(원)'] : (r['공임'] !== undefined ? r['공임'] : r['fee']);
+    out.push({
+      item: item,
+      fee: num_(feeRaw),
+      time: trim_(r['소요시간'] || r['time']),
+      note: trim_(r['비고'] || r['note'])
     });
   }
-
-  const inventory = readTable_(SHEET_INVENTORY).map(function (row) {
-    const o = {};
-    for (const k in row) {
-      o[k] = (k === '판매가') ? toNumber_(row[k]) : row[k];
-    }
-    return o;
-  });
-
-  const fees = readTable_(SHEET_FEES).map(function (row) {
-    const o = {};
-    for (const k in row) {
-      o[k] = (k.indexOf('공임') === 0) ? toNumber_(row[k]) : row[k];
-    }
-    return o;
-  });
-
-  const body = {
-    ok: true,
-    updated: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'),
-    countInventory: inventory.length,
-    countFees: fees.length,
-    inventory: inventory,   // 앱접수·고객등록·출고등록은 절대 여기에 넣지 않습니다
-    fees: fees
-  };
-
-  return json_(body);
+  return out;
 }
 
-/* ---------------- POST: 문의·예약 / 고객등록 / 출고 인증 기록 ---------------- */
+function getBoot_() {
+  const cache = scriptCache_();
+  const key = 'ymb:v4:boot';
+  if (cache) {
+    try {
+      const hit = cache.get(key);
+      if (hit) return text_(hit);
+    } catch (ignore) {}
+  }
+  const fees = readFees_();
+  const body = {
+    ok: true,
+    version: 4,
+    updated: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'),
+    countFees: fees.length,
+    fees: fees
+  };
+  const txt = JSON.stringify(body);
+  if (cache) {
+    try { cache.put(key, txt, CACHE_TTL_BOOT); } catch (ignore) {}
+  }
+  return text_(txt);
+}
+
+/* ============================================================================
+   재고 추천 — 재고관리표 ver2 를 서버에서 읽어 '총재고 > 0' 인 것만 안전 정리
+   ============================================================================ */
+function cleanHeight_(raw) {
+  const s = trim_(raw);
+  if (!s) return '';
+  const rr = parseRanges_(s);
+  return rr.ranges.length ? s : '';   // 배터리 사양 등 키 범위가 아닌 값은 버림
+}
+
+/* "165~175", "150~160cm / ±5cm", "약 165cm ~ 175cm", "43 150-165 / 47 165-180" → 범위 배열 */
+function parseRanges_(s) {
+  const t = String(s || '').replace(/\s/g, '').replace(/cm/gi, '').replace(/CM/g, '');
+  const ranges = [];
+  const re = /(\d{2,3})[~\-–—∼～](\d{2,3})/g;
+  let m;
+  while ((m = re.exec(t)) !== null) {
+    let a = Number(m[1]), b = Number(m[2]);
+    if (a > b) { const x = a; a = b; b = x; }
+    if (a >= 90 && b <= 210) ranges.push([a, b]);
+  }
+  const pm = t.match(/±(\d)/);
+  return { ranges: ranges, tol: pm ? Number(pm[1]) : 0 };
+}
+
+function readSanitizedInventory_() {
+  const ss = SpreadsheetApp.openById(SRC_BOOK_ID);
+  const sh = findSheet_(ss, SRC_INVENTORY);
+  if (!sh) return [];
+  const values = sh.getDataRange().getDisplayValues();
+  if (values.length < 2) return [];
+  const heads = values[0].map(normHeader_);
+
+  function col(names, pos) {
+    for (let i = 0; i < names.length; i++) {
+      const want = normHeader_(names[i]);
+      for (let c = 0; c < heads.length; c++) {
+        if (heads[c] === want) return c;
+      }
+    }
+    return (pos === undefined) ? -1 : pos;
+  }
+  const ix = {
+    cat:    col(['카테고리', '대분류'], 0),
+    brand:  col(['제조사']),
+    model:  col(['모델', '모델명']),
+    color:  col(['색상']),
+    size:   col(['사이즈']),
+    s1:     col(['1층재고', '1층']),
+    s2:     col(['복층재고', '복층']),
+    s3:     col(['2층조립']),
+    s4:     col(['4층박스']),
+    price:  col(['권장소비자가격', '권장소비자가']),
+    frame:  col(['옵션1(프레임)', '옵션1(프레임&포크)', '프레임']),
+    drive:  col(['옵션2(변속)', '변속']),
+    brake:  col(['옵션3(브레이크)', '브레이크']),
+    weight: col(['옵션4(무게,비고)', '무게']),
+    height: col(['옵션5(권장키)', '옵션5(권장 키)', '권장키'])
+  };
+
+  const out = [];
+  for (let r = 1; r < values.length; r++) {
+    const row = values[r];
+    const val = function (i) { return (i >= 0 && i < row.length) ? trim_(row[i]) : ''; };
+    const model = val(ix.model);
+    if (!model) continue;
+    /* 총재고 = 1층 + 복층 + 2층조립 + 4층박스. 0이면 손님에게 노출하지 않습니다. */
+    const total = num_(val(ix.s1)) + num_(val(ix.s2)) + num_(val(ix.s3)) + num_(val(ix.s4));
+    if (!(total > 0)) continue;
+
+    const priceRaw = val(ix.price);
+    const price = Math.round(num_(priceRaw));
+    out.push({
+      cat: val(ix.cat),
+      brand: val(ix.brand),
+      model: model,
+      color: val(ix.color),
+      size: val(ix.size),
+      price: price > 0 ? price : 0,
+      recommendedHeight: cleanHeight_(val(ix.height)),
+      frame: val(ix.frame),
+      drive: val(ix.drive),
+      brake: val(ix.brake),
+      weight: val(ix.weight)
+    });
+  }
+  return out;
+}
+
+/* 안전 정리한 재고 목록을 CacheService 에 청크로 저장/복원 */
+function chunkItems_(arr, maxLen) {
+  const out = [];
+  let cur = [], len = 2;
+  for (let i = 0; i < arr.length; i++) {
+    const s = JSON.stringify(arr[i]);
+    if (cur.length && (len + s.length + 1) > maxLen) {
+      out.push(JSON.stringify(cur));
+      cur = [];
+      len = 2;
+    }
+    cur.push(arr[i]);
+    len += s.length + 1;
+  }
+  if (cur.length || !out.length) out.push(JSON.stringify(cur));
+  return out;
+}
+
+function getSanitizedInventory_() {
+  const cache = scriptCache_();
+  const metaKey = 'ymb:v4:inv:meta';
+  if (cache) {
+    try {
+      const metaTxt = cache.get(metaKey);
+      if (metaTxt) {
+        const meta = JSON.parse(metaTxt);
+        const keys = [];
+        for (let i = 0; i < meta.n; i++) keys.push('ymb:v4:inv:' + i);
+        const got = cache.getAll(keys);
+        let ok = true, all = [];
+        for (let i = 0; i < meta.n; i++) {
+          const s = got[keys[i]];
+          if (!s) { ok = false; break; }
+          all = all.concat(JSON.parse(s));
+        }
+        if (ok) return all;
+      }
+    } catch (ignore) {}
+  }
+  const arr = readSanitizedInventory_();
+  if (cache) {
+    try {
+      const chunks = chunkItems_(arr, CACHE_CHUNK);
+      const map = {};
+      for (let i = 0; i < chunks.length; i++) map['ymb:v4:inv:' + i] = chunks[i];
+      cache.putAll(map, CACHE_TTL_INV);
+      cache.put(metaKey, JSON.stringify({ n: chunks.length }), CACHE_TTL_INV);
+    } catch (ignore) {}
+  }
+  return arr;
+}
+
+/* ---------------- 추천 조건 해석 ---------------- */
+const GENRE_ALIAS = {
+  road: 'road', '로드': 'road',
+  gravel: 'gravel', cx: 'gravel', cyclocross: 'gravel', '그래블': 'gravel', '사이클로크로스': 'gravel',
+  mtb: 'mtb', mountain: 'mtb', '산악': 'mtb',
+  hybrid: 'hybrid', city: 'hybrid', '하이브리드': 'hybrid', '시티': 'hybrid',
+  folding: 'folding', fold: 'folding', mini: 'folding', minivelo: 'folding', '접이식': 'folding', '미니벨로': 'folding',
+  kids: 'kids', junior: 'kids', '아동': 'kids', '주니어': 'kids',
+  ebike: 'ebike', '전기자전거': 'ebike',
+  commute: 'commute'
+};
+const GENRE_CATS = {
+  road: ['로드'],
+  gravel: ['로드', '하이브리드'],
+  mtb: ['MTB'],
+  hybrid: ['하이브리드', '여성용', '픽시'],
+  commute: ['하이브리드', '여성용', '접이식', '픽시'],
+  folding: ['접이식'],
+  kids: ['아동용', '주니어'],
+  ebike: ['전기자전거']
+};
+const POSTURES = { comfort: 1, balanced: 1, race: 1 };
+
+function parseRecQuery_(p) {
+  p = p || {};
+  const gRaw = trim_(p.genre || p.purpose).toLowerCase();
+  const genre = GENRE_ALIAS[gRaw] || '';
+  const posture = POSTURES[trim_(p.posture)] ? trim_(p.posture) : 'balanced';
+  let brake = trim_(p.brake || 'all').toLowerCase();
+  if (brake !== 'disc' && brake !== 'rim') brake = 'all';
+  let material = trim_(p.material || 'all').toLowerCase();
+  if (material !== 'alu' && material !== 'carbon' && material !== 'steel') material = 'all';
+  let budget = trim_(p.budget || 'all').toLowerCase();
+  if (budget !== 'all' && budget !== 'b30' && budget !== 'b60' && budget !== 'b120' && budget !== 'b120p') {
+    const n = num_(budget);
+    if (n > 0) {
+      budget = (n <= 300000) ? 'b30' : (n <= 600000) ? 'b60' : (n <= 1200000) ? 'b120' : 'b120p';
+    } else budget = 'all';
+  }
+  return {
+    genre: genre,
+    height: clampNum_(p.height, 90, 220, 0),
+    inseam: clampNum_(p.inseam, 50, 130, 0),
+    posture: posture,
+    budget: budget,
+    brake: brake,
+    material: material,
+    size: trim_(p.size).toUpperCase().slice(0, 12),
+    frame: trim_(p.frame).slice(0, 8)
+  };
+}
+
+function budgetLabel_(id) {
+  if (id === 'b30') return '예산 30만 이하';
+  if (id === 'b60') return '예산 30~60만';
+  if (id === 'b120') return '예산 60~120만';
+  if (id === 'b120p') return '예산 120만 이상';
+  return '';
+}
+function budgetMatch_(id, price) {
+  if (id === 'all') return true;
+  if (!(price > 0)) return false;
+  if (id === 'b30') return price <= 300000;
+  if (id === 'b60') return price > 300000 && price <= 600000;
+  if (id === 'b120') return price > 600000 && price <= 1200000;
+  if (id === 'b120p') return price > 1200000;
+  return true;
+}
+function brakeKind_(s) {
+  const t = String(s || '').replace(/\s/g, '');
+  if (!t) return '';
+  if (/디스크/.test(t)) return /유압/.test(t) ? 'hydraulic' : 'mech';
+  if (/V-?브레이크/i.test(t)) return 'v';
+  if (/캘리퍼/.test(t)) return 'caliper';
+  if (/밴드/.test(t)) return 'band';
+  if (/롤러/.test(t)) return 'roller';
+  return 'other';
+}
+function materialKind_(s) {
+  const t = String(s || '').replace(/\s/g, '').toLowerCase();
+  if (!t) return '';
+  if (/카본|carbon/.test(t)) return 'carbon';
+  if (/알루|알로이|마그네슘|alloy/.test(t)) return 'alu';
+  if (/스틸|steel|크로몰리/.test(t)) return 'steel';
+  return 'other';
+}
+
+const LETTER_RANK = { XXS: -1, XS: 0, S: 1, M: 2, L: 3, XL: 4, XXL: 5 };
+
+function sizeLetters_(sizeStr) {
+  const u = String(sizeStr || '').toUpperCase().replace(/[()\/,\-]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!u) return [];
+  const out = [];
+  const parts = u.split(' ');
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (LETTER_RANK[p] !== undefined) { if (out.indexOf(p) < 0) out.push(p); continue; }
+    const m = p.match(/(XXS|XXL|XS|XL|S|M|L)$/);
+    if (m && /[0-9)\]]/.test(p.charAt(p.length - m[1].length - 1))) {
+      if (out.indexOf(m[1]) < 0) out.push(m[1]);
+    }
+  }
+  return out;
+}
+function sizeNums_(sizeStr) {
+  const out = [];
+  const re = /\d+(?:\.\d+)?/g;
+  let m;
+  while ((m = re.exec(String(sizeStr || ''))) !== null) out.push(Number(m[0]));
+  return out;
+}
+function cmCandidates_(sizeStr, genre) {
+  const nums = sizeNums_(sizeStr);
+  const out = [];
+  for (let i = 0; i < nums.length; i++) {
+    const n = nums[i];
+    if (genre === 'road' || genre === 'gravel' || genre === 'hybrid' || genre === 'commute') {
+      if (n >= 300 && n <= 650) out.push(n / 10);
+      else if (n >= 35 && n <= 65) out.push(n);
+    } else if (genre === 'mtb') {
+      if (n >= 13 && n <= 23) out.push(n * 2.54);
+      else if (n >= 300 && n <= 560) out.push(n / 10);
+      else if (n >= 33 && n <= 56) out.push(n);
+    }
+  }
+  return out;
+}
+function wheelOf_(sizeStr) {
+  const nums = sizeNums_(sizeStr);
+  for (let i = 0; i < nums.length; i++) {
+    if (nums[i] >= 12 && nums[i] <= 26) return nums[i];
+  }
+  return 0;
+}
+function letterFromCm_(cm, genre, h) {
+  if (!(cm > 0)) return '';
+  if (genre === 'hybrid' || genre === 'commute') {
+    if (h > 0) return h < 160 ? 'XS' : h < 170 ? 'S' : h < 180 ? 'M' : h < 190 ? 'L' : 'XL';
+    if (cm < 42) return 'XS'; if (cm < 47) return 'S'; if (cm < 52) return 'M'; if (cm < 57) return 'L'; return 'XL';
+  }
+  if (genre === 'mtb') {
+    if (h > 0) return h < 160 ? 'XS' : h < 170 ? 'S' : h < 180 ? 'M' : h < 190 ? 'L' : 'XL';
+    if (cm < 36) return 'XS'; if (cm < 41) return 'S'; if (cm < 45.5) return 'M'; if (cm < 50) return 'L'; return 'XL';
+  }
+  if (cm < 47) return 'XS';
+  if (cm < 51) return 'S';
+  if (cm < 55) return 'M';
+  if (cm < 58.5) return 'L';
+  return 'XL';
+}
+function parseSizeParam_(q) {
+  const res = { letter: '', cm: 0 };
+  const s = q.size || '';
+  if (/^(XXS|XXL|XS|XL|S|M|L)$/.test(s)) res.letter = s;
+  else if (s) {
+    const n = Number(s.replace(/[^0-9.]/g, ''));
+    if (isFinite(n) && n > 0) {
+      if (q.genre === 'mtb') res.cm = (n <= 25) ? n * 2.54 : (n >= 300 ? n / 10 : n);
+      else res.cm = (n >= 300) ? n / 10 : n;
+    }
+  }
+  if (!res.cm && q.frame) {
+    const n = Number(String(q.frame).replace(/[^0-9.]/g, ''));
+    if (isFinite(n) && n > 0) {
+      if (q.genre === 'mtb' && n <= 25) res.cm = n * 2.54;
+      else res.cm = (n >= 300) ? n / 10 : n;
+    }
+  }
+  return res;
+}
+function fitTarget_(q) {
+  const h = q.height;
+  const inseam = q.inseam > 0 ? q.inseam : (h > 0 ? h * 0.465 : 0);
+  const t = { inseam: inseam, cm: 0, wheel: 0, letter: '', hasSize: false };
+  if (q.genre === 'folding') t.wheel = h < 158 ? 16 : 20;
+  if (q.genre === 'kids') t.wheel = h < 115 ? 14 : h < 125 ? 16 : h < 135 ? 18 : h < 145 ? 20 : h < 155 ? 22 : 24;
+  if (inseam > 0) {
+    const nudge = q.posture === 'comfort' ? 0.5 : q.posture === 'race' ? -0.5 : 0;
+    if (q.genre === 'road') t.cm = inseam * 0.665 + nudge;
+    else if (q.genre === 'gravel') t.cm = inseam * 0.67 + nudge;
+    else if (q.genre === 'mtb') t.cm = (inseam * 0.226 + nudge) * 2.54;
+    else if (q.genre === 'hybrid' || q.genre === 'commute') t.cm = inseam * 0.685 + nudge;
+  }
+  const sp = parseSizeParam_(q);
+  if (sp.letter) { t.letter = sp.letter; t.hasSize = true; }
+  if (sp.cm > 0) { t.cm = sp.cm; t.hasSize = true; }
+  if (!t.letter && t.cm > 0) t.letter = letterFromCm_(t.cm, q.genre, h);
+  return t;
+}
+
+/* 조건에 맞는 추천 계산 — 최대 5대. 공개 필드만 반환합니다. */
+function pickRecommend_(list, q) {
+  const cats = GENRE_CATS[q.genre] || null;
+  const t = fitTarget_(q);
+  const rows = [];
+  const h = q.height;
+
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    if (cats && cats.indexOf(it.cat) < 0) continue;
+
+    /* 예산·브레이크·재질 하드 필터 (가격/브레이크/재질을 알 수 없으면 조건을 단정하지 않음) */
+    if (q.budget !== 'all' && !budgetMatch_(q.budget, it.price)) continue;
+    const bk = brakeKind_(it.brake);
+    if (q.brake === 'disc' && bk && bk !== 'hydraulic' && bk !== 'mech') continue;
+    if (q.brake === 'rim' && bk && bk !== 'v' && bk !== 'caliper' && bk !== 'band') continue;
+    const mk = materialKind_(it.frame);
+    if (q.material !== 'all' && mk && mk !== q.material) continue;
+
+    let score = 0;
+    const reasons = [];
+
+    /* 카테고리 가중치 */
+    if (cats) {
+      if (it.cat === cats[0]) score += 18;
+      else score += 7;
+    }
+
+    /* 1) 권장 키 (시트 '권장키') */
+    if (h > 0) {
+      const rr = parseRanges_(it.recommendedHeight);
+      if (!rr.ranges.length) {
+        score += 6;
+      } else {
+        let best = rr.ranges[0], bestD = 999;
+        for (let k = 0; k < rr.ranges.length; k++) {
+          const rg = rr.ranges[k];
+          const d = (h >= rg[0] && h <= rg[1]) ? 0 : (h < rg[0] ? rg[0] - h : h - rg[1]);
+          if (d < bestD) { bestD = d; best = rg; }
+        }
+        if (bestD === 0) {
+          score += 55;
+          reasons.push('권장 키 ' + best[0] + '~' + best[1] + 'cm에 맞음');
+        } else if (bestD <= rr.tol + 3) {
+          score += 30;
+          reasons.push('권장 키 ' + best[0] + '~' + best[1] + 'cm에 근접');
+        } else if (bestD <= 12) {
+          score += 4;
+        } else {
+          score -= 15;
+          continue;   /* 키가 범위에서 12cm 넘게 벗어나면 제외 */
+        }
+      }
+    }
+
+    /* 2) 프레임 사이즈 (피팅 목표 크기·사이즈 글자·휠 크기) */
+    if (t.cm > 0 && (q.genre === 'road' || q.genre === 'gravel' || q.genre === 'hybrid' || q.genre === 'commute' || q.genre === 'mtb')) {
+      let matched = false;
+      const cs = cmCandidates_(it.size, q.genre);
+      if (cs.length) {
+        let d = 999;
+        for (let k = 0; k < cs.length; k++) d = Math.min(d, Math.abs(cs[k] - t.cm));
+        if (d <= 2) { score += 28; reasons.push('피팅 프레임 ' + Math.round(t.cm) + 'cm와 일치'); matched = true; }
+        else if (d <= 4) { score += 12; reasons.push('피팅 프레임 ' + Math.round(t.cm) + 'cm와 가까움'); matched = true; }
+        else score -= 8;
+      }
+      if (!matched) {
+        const ls = sizeLetters_(it.size);
+        if (ls.length && t.letter) {
+          if (ls.indexOf(t.letter) >= 0) { score += 24; reasons.push('사이즈 ' + t.letter + ' 일치'); matched = true; }
+          else {
+            let near = false;
+            for (let k = 0; k < ls.length; k++) {
+              if (Math.abs(LETTER_RANK[ls[k]] - LETTER_RANK[t.letter]) <= 1) near = true;
+            }
+            if (near) score += 8; else score -= 5;
+          }
+        }
+      } else if (t.hasSize && t.letter) {
+        /* 숫자 사이즈가 맞았더라도 글자 사이즈가 함께 있으면 표시용으로만 확인 */
+      }
+    } else if (q.genre === 'folding' || q.genre === 'kids') {
+      const w = wheelOf_(it.size);
+      if (t.wheel > 0 && w > 0) {
+        const d = Math.abs(w - t.wheel);
+        if (d <= 1) { score += 22; reasons.push(w + '인치 휠 일치'); }
+        else if (d <= 2) score += 8;
+        else score -= 8;
+      }
+    }
+
+    /* 3) 예산·선호 사양 */
+    if (q.budget !== 'all') {
+      score += 15;
+      reasons.push(budgetLabel_(q.budget));
+    }
+    if (q.brake !== 'all' && bk) {
+      const ok = (q.brake === 'disc' && (bk === 'hydraulic' || bk === 'mech')) || (q.brake === 'rim' && (bk === 'v' || bk === 'caliper' || bk === 'band'));
+      if (ok) { score += 8; reasons.push(q.brake === 'disc' ? '디스크 브레이크' : '림 브레이크'); }
+    }
+    if (q.material !== 'all' && mk === q.material) {
+      score += 8;
+      reasons.push(q.material === 'carbon' ? '카본 프레임' : q.material === 'alu' ? '알루미늄 프레임' : '스틸 프레임');
+    }
+
+    rows.push({ it: it, score: score, reasons: reasons });
+  }
+
+  rows.sort(function (a, b) {
+    if (b.score !== a.score) return b.score - a.score;
+    const pa = a.it.price > 0 ? a.it.price : 9e9;
+    const pb = b.it.price > 0 ? b.it.price : 9e9;
+    return pa - pb;
+  });
+
+  /* 같은 모델(색상·사이즈만 다름)은 한 대로 묶고 최대 5대 */
+  const seen = {};
+  const out = [];
+  for (let i = 0; i < rows.length && out.length < 5; i++) {
+    const r = rows[i];
+    const key = (r.it.brand || '') + '|' + String(r.it.model || '').replace(/\s+/g, '').toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = true;
+
+    const frameNote = [r.it.frame, r.it.weight ? ('무게 ' + r.it.weight) : ''].filter(function (x) { return !!x; }).join(' · ');
+    let reason = r.reasons.slice(0, 3).join(' · ');
+    if (!reason) reason = '매장 보유 · 매장에서 실측 피팅 확인';
+    out.push({
+      brand: r.it.brand,
+      model: r.it.model,
+      category: r.it.cat,
+      size: r.it.size,
+      color: r.it.color,
+      price: r.it.price,
+      recommendedHeight: r.it.recommendedHeight,
+      frameNote: frameNote || '매장 실측 확인',
+      inStock: true,
+      fitMatchReason: reason,
+      /* 공개 스펙 (내부 정보 아님) */
+      drive: r.it.drive,
+      brake: r.it.brake,
+      frame: r.it.frame,
+      weight: r.it.weight
+    });
+  }
+  return out;
+}
+
+function getRecommend_(params) {
+  const q = parseRecQuery_(params);
+  const keyObj = [
+    q.genre, q.height, q.inseam, q.posture, q.budget, q.brake, q.material, q.size, q.frame
+  ].join('|');
+  const ck = 'ymb:v4:rec:' + digest_(keyObj);
+  const cache = scriptCache_();
+  if (cache) {
+    try {
+      const hit = cache.get(ck);
+      if (hit) return text_(hit);
+    } catch (ignore) {}
+  }
+  let items = [];
+  try {
+    const inv = getSanitizedInventory_();
+    items = pickRecommend_(inv, q);
+  } catch (err) {
+    return json_({ ok: false, error: 'recommend_failed', message: String(err) });
+  }
+  const body = { ok: true, count: items.length, query: q, items: items };
+  const txt = JSON.stringify(body);
+  if (cache && txt.length < 95000) {
+    try { cache.put(ck, txt, CACHE_TTL_REC); } catch (ignore) {}
+  }
+  return text_(txt);
+}
+
+/* ============================================================================
+   출고 코드 확인 — 요청한 코드 1건만 (고객명·연락처 제외)
+   ============================================================================ */
+function getDelivery_(params) {
+  const code = normCode_(params && params.code);
+  if (!code) return json_({ ok: false, error: '코드가 없습니다.' });
+  const rows = readActiveTable_(SHEET_DELIVERY);
+  let row = null;
+  for (let i = 0; i < rows.length; i++) {
+    if (normCode_(rows[i]['출고코드']) === code) { row = rows[i]; break; }
+  }
+  if (!row) return json_({ ok: true, code: code, delivery: null });
+  return json_({
+    ok: true,
+    code: code,
+    delivery: {
+      code: code,
+      brand: row['브랜드'] || '',
+      model: row['모델명'] || '',
+      tire: row['타이어'] || '',
+      serial: row['차대번호'] || '',
+      deliveredAt: row['출고일'] || '',
+      checkup: row['무상점검상태'] || DEFAULT_CHECKUP
+    }
+  });
+}
+
+/* ---------------- GET 라우터 ---------------- */
+function doGet(e) {
+  const params = (e && e.parameter) || {};
+  const action = trim_(params.action).toLowerCase();
+
+  if (action === 'delivery' || params.code) return getDelivery_(params);
+  if (action === 'recommend') return getRecommend_(params);
+  if (action === 'boot' || action === 'fees' || action === 'meta') return getBoot_();
+
+  /* 기본 주소·알 수 없는 action: 안내만. (전체 재고를 절대 돌려주지 않습니다) */
+  return json_({
+    ok: true,
+    service: 'YMBike 고객앱 시트 연동',
+    version: 4,
+    actions: ['boot', 'recommend', 'delivery']
+  });
+}
+
+/* ============================================================================
+   POST: 문의·예약 / 고객등록 / 출고 인증 기록
+   ============================================================================ */
 function doPost(e) {
   const lock = LockService.getScriptLock();
   try {
-    lock.waitLock(20000);   // 동시 접수 대비
+    lock.waitLock(20000);
 
     let payload = {};
     if (e && e.postData && e.postData.contents) {
-      try {
-        payload = JSON.parse(e.postData.contents);
-      } catch (err) {
-        payload = {};
-      }
+      try { payload = JSON.parse(e.postData.contents); } catch (err) { payload = {}; }
     }
     if (e && e.parameter) {
       for (const k in e.parameter) {
@@ -178,22 +757,15 @@ function doPost(e) {
       }
     }
 
-    const name  = String(payload['고객명'] || payload.name || '').trim();
-    const phone = String(payload['연락처'] || payload.phone || '').trim();
-    const body  = String(payload['내용'] || payload.memo || '').trim();
-    const kind  = String(payload['구분'] || payload.type || '문의').trim();
-    const model = String(payload['선택모델_항목'] || payload.model || '').trim();
-    const type  = String(payload['type'] || '').trim();
+    const name  = trim_(payload['고객명'] || payload.name);
+    const phone = trim_(payload['연락처'] || payload.phone);
+    const body  = trim_(payload['내용'] || payload.memo);
+    const kind  = trim_(payload['구분'] || payload.type || '문의');
+    const model = trim_(payload['선택모델_항목'] || payload.model);
+    const type  = trim_(payload['type'] || '');
 
-    /* ── 고객 간편 등록 (앱 첫 화면 '10초 등록') ── */
-    if (type === 'customer_register') {
-      return appendCustomer_(payload);
-    }
-
-    /* ── 출고 인증 기록 (QR 스티커를 찍은 손님) ── */
-    if (type === 'delivery_activate' || type === 'delivery_verify') {
-      return activateDelivery_(payload);
-    }
+    if (type === 'customer_register') return appendCustomer_(payload);
+    if (type === 'delivery_activate' || type === 'delivery_verify') return activateDelivery_(payload);
 
     if (!name && !phone && !body) {
       return json_({ ok: false, error: '내용이 비어 있습니다.' });
@@ -202,15 +774,10 @@ function doPost(e) {
     const sh = getSheetWithHeaders_(SHEET_INBOX, INBOX_HEADERS);
     const row = [
       Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'),
-      kind,
-      name,
-      phone,
-      model,
-      body,
-      String(payload['처리상태'] || DEFAULT_STATUS)
+      kind, name, phone, model, body,
+      trim_(payload['처리상태'] || DEFAULT_STATUS)
     ];
     sh.appendRow(row);
-
     return json_({ ok: true, row: sh.getLastRow(), receivedAt: row[0] });
   } catch (err) {
     return json_({ ok: false, error: String(err) });
@@ -219,16 +786,10 @@ function doPost(e) {
   }
 }
 
-function json_(obj) {
-  return ContentService
-    .createTextOutput(JSON.stringify(obj))
-    .setMimeType(ContentService.MimeType.JSON);
-}
-
 /* 머리글이 비어 있으면 채워 주는 공통 함수 */
 function getSheetWithHeaders_(sheetName, headers) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sh = ss.getSheetByName(sheetName);
+  let sh = findSheet_(ss, sheetName);
   if (!sh) sh = ss.insertSheet(sheetName);
 
   const width = Math.max(sh.getLastColumn(), headers.length);
@@ -250,12 +811,12 @@ function getCustomerSheet_() {
 
 /* 앱 '10초 간편 등록' 한 건을 고객등록 시트에 추가 */
 function appendCustomer_(payload) {
-  const nick = String(payload['닉네임'] || '').trim();
-  const name = String(payload['본명'] || '').trim();
-  const phone = String(payload['연락처'] || '').trim();
-  const bike = String(payload['보유자전거'] || '').trim();
-  const use = String(payload['주용도'] || '').trim();
-  const agree = String(payload['동의'] || payload['동의여부'] || '').trim();
+  const nick = trim_(payload['닉네임']);
+  const name = trim_(payload['본명']);
+  const phone = trim_(payload['연락처']);
+  const bike = trim_(payload['보유자전거']);
+  const use = trim_(payload['주용도']);
+  const agree = trim_(payload['동의'] || payload['동의여부']);
 
   if (!nick && !name && !phone) {
     return json_({ ok: false, error: '등록 내용이 비어 있습니다.' });
@@ -271,28 +832,25 @@ function appendCustomer_(payload) {
 }
 
 /* ── 출고 인증 기록 ──
-   손님이 앱에서 출고 코드를 인증하면:
-   1) 출고등록 시트에 한 줄 쌓기 (누가·언제·어떤 자전거)
-   2) 출고인증 시트에 같은 코드가 있고 고객명이 비어 있으면 채워 넣기
-   3) 코드가 아예 없으면 출고인증에 새 줄로 만들어 대장을 자동으로 채우기
+   1) 출고등록 시트에 한 줄 쌓기
+   2) 출고인증 대장의 빈 칸(고객명·모델·차대번호) 채우기
+   3) 코드가 없으면 출고인증에 새 줄 생성
    고객명·연락처는 이 두 시트에만 남고, doGet 응답에는 나가지 않습니다. */
 function activateDelivery_(payload) {
   const code = normCode_(payload['출고코드'] || payload['code']);
   if (!code) return json_({ ok: false, error: '출고 코드가 없습니다.' });
 
-  const name  = String(payload['고객명'] || '').trim();
-  const phone = String(payload['연락처'] || '').trim();
-  const model = String(payload['모델명'] || '').trim();
-  const serial = String(payload['차대번호'] || '').trim();
-  const deliveredAt = String(payload['출고일'] || '').trim();
-  const memo = String(payload['메모'] || '앱 출고 인증').trim();
+  const name  = trim_(payload['고객명']);
+  const phone = trim_(payload['연락처']);
+  const model = trim_(payload['모델명']);
+  const serial = trim_(payload['차대번호']);
+  const deliveredAt = trim_(payload['출고일']);
+  const memo = trim_(payload['메모'] || '앱 출고 인증');
   const now = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
 
-  // 1) 출고등록
   const logSheet = getSheetWithHeaders_(SHEET_ACTIVATE, ACTIVATE_HEADERS);
   logSheet.appendRow([now, code, name, phone, model, serial, deliveredAt, memo]);
 
-  // 2) 출고인증 대장 보정
   const book = getSheetWithHeaders_(SHEET_DELIVERY, DELIVERY_HEADERS);
   const values = book.getDataRange().getValues();
   const headers = values[0].map(function (h) { return String(h).trim(); });
@@ -336,16 +894,25 @@ function activateDelivery_(payload) {
   return json_({ ok: true, code: code, row: rowIndex, promised: DEFAULT_CHECKUP });
 }
 
-/* ---------------- 편집기에서 확인용 (배포 전에 한 번 실행) ---------------- */
-function 테스트_읽기() {
-  const obj = JSON.parse(doGet({ parameter: {} }).getContent());
-  Logger.log('보유재고 %s개 / 공임표 %s개 / 갱신 %s',
-    obj.countInventory, obj.countFees, obj.updated);
-  Logger.log('응답에 앱접수/고객명이 들어갔는지: %s', JSON.stringify(obj).indexOf('연락처') >= 0);
+/* ---------------- 편집기에서 확인용 ---------------- */
+function 테스트_부팅() {
+  const res = getBoot_().getContent();
+  Logger.log('부팅 응답(%s자): %s', res.length, res.slice(0, 500));
+}
+
+function 테스트_추천() {
+  const res = getRecommend_({ genre: 'road', height: '173', inseam: '79', posture: 'balanced', budget: 'b120' }).getContent();
+  Logger.log('추천 응답(%s자): %s', res.length, res);
+}
+
+function 테스트_재고정리() {
+  const inv = readSanitizedInventory_();
+  Logger.log('재고(총재고>0, 안전 정리) %s대', inv.length);
+  Logger.log('첫 행 키: %s', Object.keys(inv[0] || {}).join(', '));
 }
 
 function 테스트_출고코드() {
-  const obj = JSON.parse(doGet({ parameter: { action: 'delivery', code: 'YM-DEMO-001' } }).getContent());
+  const obj = JSON.parse(getDelivery_({ code: 'YM-DEMO-001' }).getContent());
   Logger.log(JSON.stringify(obj));
 }
 

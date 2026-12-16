@@ -372,15 +372,17 @@
   }
 
   /* ============================================================
-     매장 보유 재고 (업무일지 p.65~66 정리) + 구글 시트 연동
-     - 내장 스냅샷: data.js 의 SHOP_INVENTORY / SHOP_FEES
-     - config.js 의 sheetApiUrl 이 있으면 앱 시작 시 시트(doGet)에서 받아 교체
-     - 재고·공임은 공개 정보만. 손님 개인정보(앱접수)는 앱이 읽지 않습니다.
+     시트 연동 — 가벼운 부팅 동기화 + 실재고 추천(서버 필터)
+     - 앱 첫 화면은 내장/캐시 데이터로 즉시(0ms) 그립니다.
+     - 시작 시 ?action=boot 만 호출합니다 (공임표·갱신시각, 2KB 미만, CacheService 캐시).
+     - 전체 재고 목록은 앱으로 내려오지 않습니다. 추천은
+       ?action=recommend 가 조건에 맞는 최대 5대의 공개 정보만 반환합니다.
+     - 시트에 연결되지 않으면 data.js 의 대표 모델(SHOP_CATALOG)로만 안내합니다.
      ============================================================ */
   const SHOP_API = String(CFG.sheetApiUrl || "").trim();
 
   function toWon(v) {
-    if (typeof v === "number") return v;
+    if (typeof v === "number") return isFinite(v) ? v : 0;
     const n = Number(String(v == null ? "" : v).replace(/[^0-9]/g, ""));
     return isFinite(n) ? n : 0;
   }
@@ -394,19 +396,36 @@
     o = o || {};
     return {
       cat: String(pickVal(o, "c", "카테고리", "기타")).trim() || "기타",
-      brand: String(pickVal(o, "b", "브랜드", "")).trim(),
-      year: String(pickVal(o, "y", "연식", "")).trim(),
-      name: String(pickVal(o, "n", "모델명", "")).trim(),
-      color: String(pickVal(o, "k", "색상", "")).trim(),
-      size: String(pickVal(o, "s", "사이즈", "")).trim(),
-      price: toWon(pickVal(o, "p", "판매가", 0)),
-      frame: String(pickVal(o, "f", "프레임", "")).trim(),
-      drive: String(pickVal(o, "d", "변속", "")).trim(),
-      brake: String(pickVal(o, "r", "브레이크", "")).trim(),
-      weight: String(pickVal(o, "w", "무게", "")).trim(),
-      height: String(pickVal(o, "h", "권장키", "")).trim(),
-      status: String(pickVal(o, "t", "상태", "보유")).trim() || "보유",
-      extra: String(pickVal(o, "x", "추가사양", "")).trim()
+      brand: String(pickVal(o, "b", "브랜드", o.brand || "")).trim(),
+      name: String(pickVal(o, "n", "모델명", o.model || "")).trim(),
+      color: String(pickVal(o, "k", "색상", o.color || "")).trim(),
+      size: String(pickVal(o, "s", "사이즈", o.size || "")).trim(),
+      price: toWon(pickVal(o, "p", "판매가", o.price || 0)),
+      frame: String(pickVal(o, "f", "프레임", o.frame || "")).trim(),
+      drive: String(pickVal(o, "d", "변속", o.drive || "")).trim(),
+      brake: String(pickVal(o, "r", "브레이크", o.brake || "")).trim(),
+      weight: String(pickVal(o, "w", "무게", o.weight || "")).trim(),
+      height: String(pickVal(o, "h", "권장키", o.recommendedHeight || "")).trim(),
+      extra: String(pickVal(o, "x", "추가사양", o.extra || "")).trim()
+    };
+  }
+  function normRecItem(o) {
+    o = o || {};
+    return {
+      cat: String(o.category || o.cat || "기타").trim() || "기타",
+      brand: String(o.brand || "").trim(),
+      name: String(o.model || o.name || "").trim(),
+      color: String(o.color || "").trim(),
+      size: String(o.size || "").trim(),
+      price: toWon(o.price),
+      frame: String(o.frame || "").trim(),
+      drive: String(o.drive || "").trim(),
+      brake: String(o.brake || "").trim(),
+      weight: String(o.weight || "").trim(),
+      height: String(o.recommendedHeight || o.height || "").trim(),
+      frameNote: String(o.frameNote || "").trim(),
+      reason: String(o.fitMatchReason || o.reason || "").trim(),
+      inStock: o.inStock === true
     };
   }
   function feeNorm(f) {
@@ -419,12 +438,16 @@
     };
   }
 
-  const BUILT_IN_SHOP = (typeof SHOP_INVENTORY !== "undefined") ? SHOP_INVENTORY : [];
   const BUILT_IN_FEES = (typeof SHOP_FEES !== "undefined") ? SHOP_FEES : [];
   const SHOP_CHECK = (typeof SHOP_CHECKLIST !== "undefined") ? SHOP_CHECKLIST : [];
-  let INV = BUILT_IN_SHOP.map(shopNorm);
+  const CATALOG = ((typeof SHOP_CATALOG !== "undefined") ? SHOP_CATALOG : []).map(shopNorm);
+  const SHOP_POOL = [];
   let FEE = BUILT_IN_FEES.map(feeNorm);
-  const LIVE = { tried: false, ok: false };
+  (function () {
+    const c = lsGet("bootCache", null);
+    if (c && Array.isArray(c.fees) && c.fees.length) FEE = c.fees.map(feeNorm);
+  })();
+  const BOOT = { tried: false, ok: false, ms: 0, updated: "" };
 
   function wonText(p) { return p ? p.toLocaleString("ko-KR") + "원" : "매장 문의"; }
   function nameClean(brand, name) {
@@ -445,22 +468,32 @@
     if (c === "접이식") return "folding";
     if (c === "전기자전거") return "ebike";
     if (c === "아동용" || c === "주니어") return "kids";
+    if (c === "그래블") return "gravel";
     return "hybrid";
   }
+  function poolAdd(it) {
+    const key = [it.brand || "", it.name || "", it.color || "", it.size || ""].join("|");
+    for (let i = 0; i < SHOP_POOL.length; i++) {
+      const x = SHOP_POOL[i];
+      if ([x.brand || "", x.name || "", x.color || "", x.size || ""].join("|") === key) return i;
+    }
+    SHOP_POOL.push(it);
+    return SHOP_POOL.length - 1;
+  }
   function shopToBike(i) {
-    const it = INV[i];
+    const it = SHOP_POOL[i];
     if (!it) return null;
     const sub = [it.color, it.size].filter(Boolean).join(" · ");
     return {
       id: "shop:" + i, shop: true, brand: it.brand || "유명바이크",
-      name: it.name + (sub ? " (" + sub + ")" : ""),
+      name: (it.name || "") + (sub ? " (" + sub + ")" : ""),
       cat: shopCatToKey(it.cat),
       price: it.price ? Math.round(it.price / 10000) : 0,
       priceText: wonText(it.price),
       groupset: it.drive || it.extra || "-", speeds: 0,
-      frame: it.frame || "-", weight: parseFloat(it.weight) || 0,
+      frame: it.frame || "-", weight: parseFloat(String(it.weight || "").replace(/[^0-9.]/g, "")) || 0,
       wheel: "-", brake: it.brake || "-", clearance: "-",
-      use: it.cat, note: "매장 판매 모델", height: it.height, status: it.status
+      use: it.cat, note: "매장 판매 모델", height: it.height
     };
   }
   function heightOK(h, range) {
@@ -470,21 +503,42 @@
     const lo = Math.min(Number(m[1]), Number(m[2])), hi = Math.max(Number(m[1]), Number(m[2]));
     return h >= lo - 5 && h <= hi + 5;
   }
-  function fetchLiveShop() {
-    if (!SHOP_API || LIVE.tried) return;
-    LIVE.tried = true;
-    const url = SHOP_API + (SHOP_API.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
-    fetch(url, { method: "GET", cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => {
-        if (!d || !d.ok) return;
+
+  /* 시작 동기화: 아주 작은 action=boot 만 호출 (공임표·갱신시각) */
+  function fetchBoot() {
+    if (!SHOP_API || BOOT.tried) return;
+    BOOT.tried = true;
+    const now = function () { return (window.performance && performance.now) ? performance.now() : Date.now(); };
+    const t0 = now();
+    const url = SHOP_API + (SHOP_API.indexOf("?") >= 0 ? "&" : "?") + "action=boot&t=" + Date.now();
+    let ctl = null, timer = 0;
+    const opts = { method: "GET", cache: "no-store" };
+    try {
+      ctl = new AbortController();
+      opts.signal = ctl.signal;
+      timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 6000);
+    } catch (e) {}
+    fetch(url, opts)
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        clearTimeout(timer);
+        BOOT.ok = !!(d && d.ok);
+        BOOT.updated = (d && d.updated) || "";
         let changed = false;
-        if (d.inventory && d.inventory.length) { INV = d.inventory.map(shopNorm); changed = true; }
-        if (d.fees && d.fees.length) { FEE = d.fees.map(feeNorm); changed = true; }
-        LIVE.ok = changed;
+        if (d && d.ok && Array.isArray(d.fees) && d.fees.length) {
+          const next = d.fees.map(feeNorm);
+          if (JSON.stringify(next) !== JSON.stringify(FEE)) { FEE = next; changed = true; }
+          lsSet("bootCache", { at: Date.now(), fees: next });
+        }
+        BOOT.ms = Math.round(now() - t0);
+        try { window.__ymBoot = { ms: BOOT.ms, ok: BOOT.ok, updated: BOOT.updated }; } catch (e) {}
         if (changed) redrawIfIdle();
       })
-      .catch(() => {});
+      .catch(function () {
+        clearTimeout(timer);
+        BOOT.ms = Math.round(now() - t0);
+        try { window.__ymBoot = { ms: BOOT.ms, ok: false }; } catch (e) {}
+      });
   }
   function redrawIfIdle() {
     const ae = document.activeElement;
@@ -494,27 +548,16 @@
 
   /* ---------------- 비교: 매장 대표 모델에서 고르기 ----------------
      고객에게 매장 전체 재고 목록을 보여주지 않습니다.
-     카테고리별로 가장 많이 판매한 대표 모델을 한 대씩만 골라 줍니다. */
+     data.js 의 카테고리별 대표 모델(소수)만 골라 보여줍니다. */
   function curatedPicks() {
     const out = [], seen = {};
-    ["로드", "MTB", "하이브리드", "여성용", "아동용", "주니어", "접이식", "전기자전거"].forEach(function (cat) {
-      const buckets = {};
-      INV.forEach(function (it, i) {
-        if (it.cat !== cat || !it.name) return;
-        const key = (it.brand || "") + "|" + nameClean(it.brand, it.name).replace(/\s+/g, "").toLowerCase();
-        if (!buckets[key]) buckets[key] = { i: i, it: it, n: 0 };
-        buckets[key].n += 1;
-      });
-      const list = Object.keys(buckets).map(function (k) { return buckets[k]; })
-        .sort(function (a, b) { return b.n - a.n || (a.it.price || 9e9) - (b.it.price || 9e9); });
-      if (!list.length) return;
-      const best = list[0];
-      const key = (best.it.brand || "") + "|" + nameClean(best.it.brand, best.it.name).replace(/\s+/g, "").toLowerCase();
-      if (seen[key] || out.length >= 8) return;
+    CATALOG.forEach(function (it, i) {
+      const key = shopCatToKey(it.cat) + "|" + (it.brand || "") + "|" + String(it.name || "").replace(/\s+/g, "").toLowerCase();
+      if (seen[key]) return;
       seen[key] = true;
-      out.push(best);
+      out.push({ i: i, it: it });
     });
-    return out;
+    return out.slice(0, 24);
   }
 
   function pickShopBikeSheet(slot) {
@@ -533,7 +576,9 @@
       list.addEventListener("click", function (ev) {
         const b = ev.target.closest("[data-i]");
         if (!b) return;
-        CMP[slot] = "shop:" + b.getAttribute("data-i");
+        const it = CATALOG[Number(b.getAttribute("data-i"))];
+        if (!it) return;
+        CMP[slot] = "shop:" + poolAdd(it);
         closeSheet();
         render();
         toast("비교표에 매장 모델을 넣었습니다.");
@@ -710,11 +755,12 @@
   }
 
   /* ============================================================
-     내게 맞는 자전거 찾기 — 매장 보유 재고(시트 연동) 기반
-     목적 → 키(프레임·휠 계산) → 예산 → 세부 조건 순으로 좁히고,
-     재고마다 '왜 맞는지'를 계산해 보여줍니다.
+     내게 맞는 자전거 찾기 — 서버 필터 실재고 추천 (#/f/finder)
+     목적·키·인심·피팅 사이즈·예산·자세를 서버(action=recommend)로 보내
+     '재고관리표 ver2'의 총재고>0 차량 중 조건에 맞는 최대 5대만 받아옵니다.
+     앱에는 전체 재고가 내려오지 않습니다. 연결 실패 시에만 내장 대표 모델로 안내합니다.
      ============================================================ */
-  const RC = { purpose: "commute", height: 173, budget: "all", brake: "all", frame: "all", hold: true };
+  const RC = { purpose: "commute", height: 173, inseam: "", size: "", frameSize: "", posture: "balanced", budget: "all", brake: "all", frame: "all" };
   let finderSeeded = false;
   function seedFinderFromProfile() {
     if (finderSeeded) return;
@@ -727,8 +773,10 @@
   const FIND_PURPOSES = [
     { id: "commute", label: "출퇴근·마실", cats: ["하이브리드", "여성용", "접이식", "픽시", "기타"], fit: "hybrid", hint: "생활 주행 · 편안한 자세" },
     { id: "road", label: "로드·운동", cats: ["로드"], fit: "road", hint: "빠른 주행 · 장거리" },
+    { id: "gravel", label: "그래블·CX", cats: ["로드", "하이브리드"], fit: "gravel", hint: "포장 + 비포장 · 여유 있는 자세" },
     { id: "mtb", label: "산악·비포장", cats: ["MTB"], fit: "mtb", hint: "충격 흡수 · 험로" },
-    { id: "folding", label: "접이식·보관편의", cats: ["접이식"], fit: "folding", hint: "실내 보관 · 대중교통" },
+    { id: "hybrid", label: "하이브리드·시티", cats: ["하이브리드", "여성용", "픽시"], fit: "hybrid", hint: "출퇴근 · 편안한 자세" },
+    { id: "folding", label: "접이식·미니벨로", cats: ["접이식"], fit: "folding", hint: "실내 보관 · 대중교통" },
     { id: "kids", label: "주니어·아동", cats: ["아동용", "주니어"], fit: "kids", hint: "키에 맞는 휠 크기" },
     { id: "ebike", label: "전기자전거", cats: ["전기자전거"], fit: "ebike", hint: "페달 보조 · 언덕" }
   ];
@@ -797,7 +845,7 @@
     return "other";
   }
 
-  /* 키 → 프레임 사이즈 · 휠 크기 */
+  /* 대표 모델(내장) 기준 — 어린이·전기자전거 보조 안내 */
   function sizeAdvice(h, fitKey) {
     h = Number(h) || 175;
     if (fitKey === "kids") {
@@ -808,96 +856,33 @@
       if (h < 155) return { frame: "22~24인치 휠", wheel: "24\"", note: "주니어 → 성인 사이" };
       return { frame: "24인치 휠", wheel: "24\"", note: "성인용과 함께 비교해 보세요" };
     }
-    if (fitKey === "mtb") {
-      if (h < 162) return { frame: "S (15~16인치)", wheel: "27.5\"", note: "스탠드오버 여유 확인" };
-      if (h < 172) return { frame: "M (17~18인치)", wheel: "27.5\"", note: "가장 흔한 사이즈" };
-      if (h < 182) return { frame: "L (19인치)", wheel: "29\"", note: "스템으로 리치 조정" };
-      return { frame: "XL (20~21인치)", wheel: "29\"", note: "핸들바 폭·스템 조정 권장" };
+    if (fitKey === "ebike") {
+      if (h < 160) return { frame: "S · 20~24인치 휠", wheel: "20~24\"", note: "안장을 낮춰도 발이 닿는지 확인" };
+      if (h < 172) return { frame: "M · 700c / 26~27.5\"", wheel: "700c", note: "표준 사이즈" };
+      if (h < 182) return { frame: "M~L · 700c / 27.5~29\"", wheel: "700c", note: "스템으로 리치 조정" };
+      return { frame: "L~XL · 700c / 29\"", wheel: "700c", note: "프레임·배터리 위치 확인" };
     }
-    if (fitKey === "folding") {
-      if (h < 160) return { frame: "16인치 폴딩", wheel: "16\"", note: "안장·핸들 높이 먼저 확인" };
-      if (h < 175) return { frame: "20인치 폴딩", wheel: "20\"", note: "대중교통 연계에 무난" };
-      return { frame: "20인치 폴딩", wheel: "20\"", note: "장신은 핸들 높이 확인" };
-    }
-    if (fitKey === "hybrid" || fitKey === "ebike") {
-      if (h < 160) return { frame: "S (15~16인치) · 440", wheel: "700c", note: "안장을 낮춰도 발이 닿는지 확인" };
-      if (h < 170) return { frame: "M (17~18인치) · 490", wheel: "700c", note: "표준 사이즈" };
-      if (h < 180) return { frame: "M~L (18~19인치) · 510", wheel: "700c", note: "스템을 짧게 조정하면 편함" };
-      return { frame: "L (19~20인치) · 530", wheel: "700c", note: "프레임이 작으면 안장을 높여 대응" };
-    }
-    const inseam = h * 0.465;
-    const st = Math.round(inseam * 0.665);
-    const label = st >= 58 ? "XL" : st >= 55 ? "L" : st >= 52 ? "M" : st >= 48 ? "S" : "XS";
-    return { frame: label + " (" + st + "cm)", wheel: "700c", note: "인심 추정 " + Math.round(inseam) + "cm 기준 · 실측 피팅 권장" };
+    return { frame: "", wheel: "", note: "" };
   }
 
-  /* 재고 한 대씩 점수·이유 계산 */
-  function findRows(opts) {
-    opts = opts || {};
+  const FIND = { key: "", items: [], source: "", loading: false, error: false, seq: 0, timer: 0, prefillNote: "" };
+
+  /* 현재 선택값으로 추정한 프레임·휠 안내 (피팅 계산식과 동일) */
+  function finderAdvice() {
     const purpose = findPurpose();
-    const budget = FIND_BUDGETS.filter((x) => x.id === RC.budget)[0] || FIND_BUDGETS[0];
-    const brakeF = FIND_BRAKES.filter((x) => x.id === RC.brake)[0] || FIND_BRAKES[0];
-    const frameF = FIND_FRAMES.filter((x) => x.id === RC.frame)[0] || FIND_FRAMES[0];
-    const rows = [];
-    INV.forEach(function (it, i) {
-      if (purpose.cats.indexOf(it.cat) < 0) return;
-      const price = toWon(it.price);
-      const bk = brakeKind(it.brake);
-      const fk = frameKind(it.frame);
-      const hr = parseHeightRange(it.height);
-      const hf = heightFit(RC.height, hr);
-      let score = 0;
-      const reasons = [];
-
-      if (hf.level === "exact") { score += 60; reasons.push("키 " + RC.height + "cm 딱 맞음"); }
-      else if (hf.level === "near") { score += 44 - hf.d * 2; reasons.push("권장 " + hf.lo + "~" + hf.hi + "cm와 근접"); }
-      else if (hf.level === "off") { score -= Math.min(26, 8 + hf.d * 2); }
-      else { score += 10; }
-
-      if (it.status === "보유") { score += 16; }
-
-      if (RC.budget === "all") score += 8;
-      else if (!price) { score += 2; reasons.push("가격은 매장 문의"); }
-      else if (budget.test(price)) { score += 20; reasons.push("예산 안 (" + wonShort(price) + ")"); }
-      else score -= 18;
-
-      if (brakeF.id !== "all") {
-        if (bk && brakeF.test(bk)) { score += 8; reasons.push(BRAKE_LABEL[bk]); }
-      } else if (bk && bk !== "other") reasons.push(BRAKE_LABEL[bk]);
-
-      if (frameF.id !== "all") {
-        if (fk === frameF.key) { score += 8; reasons.push(FRAME_LABEL[fk]); }
-      } else if (fk && fk !== "other") reasons.push(FRAME_LABEL[fk]);
-
-      // 하드 필터 (opts.keepUnknown 이면 정보 없는 재고도 후보로)
-      const unknown = !!opts.keepUnknown;
-      if (!(brakeF.id === "all" || (bk ? brakeF.test(bk) : unknown))) return;
-      if (!(frameF.id === "all" || (fk ? fk === frameF.key : unknown))) return;
-      if (!(RC.budget === "all" || (price ? budget.test(price) : unknown))) return;
-      if (RC.hold && it.status !== "보유" && !unknown) return;
-
-      rows.push({ i: i, it: it, price: price, bk: bk, fk: fk, hr: hr, hf: hf, score: score, reasons: reasons });
-    });
-    rows.sort(function (a, b) { return b.score - a.score || (a.price || 9e9) - (b.price || 9e9); });
-    return rows;
-  }
-
-  /* 같은 모델(색상·사이즈만 다른 재고)을 한 장으로 묶기 */
-  function findGroups(rows, limit) {
-    const map = {};
-    const out = [];
-    rows.forEach(function (r) {
-      const key = (r.it.brand || "") + "|" + String(r.it.name || "").replace(/\s+/g, "").toLowerCase();
-      if (map[key]) { map[key].variants.push(r); return; }
-      const g = { key: key, best: r, variants: [r] };
-      map[key] = g;
-      out.push(g);
-    });
-    out.forEach(function (g) {
-      g.best = g.variants.slice().sort(function (a, b) { return b.score - a.score; })[0];
-    });
-    out.sort(function (a, b) { return b.best.score - a.best.score || (a.best.price || 9e9) - (b.best.price || 9e9); });
-    return limit ? out.slice(0, limit) : out;
+    const fitKey = purpose.fit;
+    if (fitKey === "kids" || fitKey === "ebike") {
+      const a = sizeAdvice(RC.height, fitKey);
+      return { frame: a.frame, wheel: a.wheel, note: a.note };
+    }
+    const disc = fitKey === "folding" ? "mini" : fitKey;
+    const c = fitCompute({ h: RC.height, inseam: RC.inseam, discipline: disc, posture: RC.posture });
+    if (disc === "mini") return { frame: "원 사이즈 · " + c.frame.wheel + "인치 휠", wheel: c.frame.wheel + "인치", note: "안장·핸들포스트 높이 조절로 맞춤" };
+    return {
+      frame: c.frame.main + " · " + c.frame.letter,
+      wheel: disc === "mtb" ? "27.5~29\"" : "700c",
+      note: "키 " + RC.height + "cm" + (RC.inseam ? " · 인심 " + RC.inseam + "cm" : "") + " 기준"
+    };
   }
 
   function fitBoxHTML(advice) {
@@ -905,39 +890,156 @@
       '<div class="stat lime"><div class="k">추정 프레임</div><div class="v" style="font-size:18px">' + esc(advice.frame) + '</div><div class="x">키 ' + RC.height + 'cm 기준</div></div>' +
       '<div class="stat"><div class="k">휠 크기</div><div class="v" style="font-size:18px">' + esc(advice.wheel) + '</div><div class="x">' + esc(advice.note) + '</div></div>' +
       '</div>' +
-      '<div class="tiny muted mt6">매장 모델의 <b>권장 키</b>와 함께 맞춰 봅니다. 최종 사이즈는 매장 피팅에서 확인하세요.</div>';
+      '<div class="tiny muted mt6">매장 실재고의 <b>권장 키·사이즈</b>와 함께 맞춰 봅니다. 최종 사이즈는 매장 피팅에서 확인하세요.</div>';
   }
 
-  function findCardHTML(g) {
-    const b = g.best;
-    const it = b.it;
-    const name = nameClean(it.brand, it.name);
+  function findQueryObj() {
+    const purpose = findPurpose();
+    return {
+      genre: purpose.id,
+      height: RC.height,
+      inseam: RC.inseam ? Number(RC.inseam) : "",
+      size: RC.size || "",
+      frame: RC.frameSize || "",
+      posture: RC.posture || "balanced",
+      budget: RC.budget,
+      brake: RC.brake,
+      material: RC.frame
+    };
+  }
+  function findKeyOf(q) { return JSON.stringify(q); }
+  function findApiUrl(q) {
+    const p = [];
+    Object.keys(q).forEach(function (k) {
+      if (q[k] !== "" && q[k] !== null && q[k] !== undefined) p.push(encodeURIComponent(k) + "=" + encodeURIComponent(q[k]));
+    });
+    p.push("t=" + Date.now());
+    return SHOP_API + (SHOP_API.indexOf("?") >= 0 ? "&" : "?") + "action=recommend&" + p.join("&");
+  }
+
+  /* 시트 연결이 안 될 때만 쓰는 내장 대표 모델(소수) 기준 안내 */
+  function localRecommend(q) {
+    const purpose = findPurpose();
+    const budget = FIND_BUDGETS.filter(function (x) { return x.id === q.budget; })[0] || FIND_BUDGETS[0];
+    const out = [];
+    CATALOG.forEach(function (it) {
+      if (purpose.cats.indexOf(it.cat) < 0) return;
+      if (q.budget !== "all" && !(it.price > 0 && budget.test(it.price))) return;
+      if (q.brake === "disc") {
+        const bk = brakeKind(it.brake);
+        if (bk && bk !== "hydraulic" && bk !== "mech") return;
+      }
+      if (q.brake === "rim") {
+        const bk = brakeKind(it.brake);
+        if (bk && bk !== "v" && bk !== "caliper" && bk !== "band") return;
+      }
+      if (q.material !== "all") {
+        const mk = frameKind(it.frame);
+        if (mk && mk !== "other" && mk !== q.material) return;
+      }
+      const reasons = [];
+      if (it.height && heightOK(q.height, it.height)) reasons.push("대표 모델 · 키 " + it.height + " 권장");
+      else reasons.push("오프라인 대표 모델");
+      if (q.budget !== "all") reasons.push("예산 이내");
+      out.push({
+        brand: it.brand, model: it.name, category: it.cat, size: it.size, color: it.color, price: it.price,
+        recommendedHeight: it.height, frameNote: it.frame || "매장 실측 확인", inStock: true,
+        fitMatchReason: reasons.join(" · "), drive: it.drive, brake: it.brake, frame: it.frame, weight: it.weight
+      });
+    });
+    out.sort(function (a, b) { return (a.price || 9e9) - (b.price || 9e9); });
+    return out.slice(0, 5);
+  }
+
+  function applyLocalFallback(q, seq) {
+    if (seq !== FIND.seq) return;
+    FIND.items = localRecommend(q);
+    FIND.source = "local";
+    FIND.loading = false;
+    FIND.error = true;
+    updateFindResultBox();
+  }
+
+  function requestRecommend() {
+    const q = findQueryObj();
+    const key = findKeyOf(q);
+    if (FIND.key === key && FIND.source) return;
+    FIND.key = key;
+    FIND.items = [];
+    FIND.source = "";
+    FIND.loading = true;
+    FIND.error = false;
+    FIND.seq += 1;
+    const seq = FIND.seq;
+    updateFindResultBox();
+    clearTimeout(FIND.timer);
+    FIND.timer = setTimeout(function () {
+      if (seq !== FIND.seq) return;
+      if (!SHOP_API) { applyLocalFallback(q, seq); return; }
+      let ctl = null, timer = 0;
+      const opts = { method: "GET", cache: "no-store" };
+      try {
+        ctl = new AbortController();
+        opts.signal = ctl.signal;
+        timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 6000);
+      } catch (e) {}
+      fetch(findApiUrl(q), opts)
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          clearTimeout(timer);
+          if (seq !== FIND.seq) return;
+          if (!d || !d.ok || !Array.isArray(d.items)) throw new Error("bad_response");
+          FIND.items = d.items;
+          FIND.source = "live";
+          FIND.loading = false;
+          FIND.error = false;
+          updateFindResultBox();
+        })
+        .catch(function () {
+          clearTimeout(timer);
+          if (seq !== FIND.seq) return;
+          applyLocalFallback(q, seq);
+        });
+    }, 120);
+  }
+
+  function updateFindResultBox() {
+    const out = $("#findResults");
+    if (out) out.innerHTML = findResultsHTML();
+    const cmp = $("#findCmp");
+    if (cmp) cmp.innerHTML = findCmpBarHTML();
+  }
+
+  function findCardHTML(it, idx) {
+    const brand = it.brand || "유명바이크";
+    const name = nameClean(brand, it.model || "");
     let h = '<div class="card find-card">';
     h += '<div class="flex between center gap8"><div style="min-width:0">' +
-      '<span class="brandline">' + esc(it.brand || "유명바이크") + '</span>' +
-      '<b class="find-name">' + esc(name) + '</b></div>' +
-      "</div>";
-    if (b.reasons.length) {
-      h += '<div class="find-badges mt8">' + b.reasons.slice(0, 4).map(function (r) {
+      '<span class="brandline">' + esc(brand) + '</span>' +
+      '<b class="find-name">' + esc(name) + '</b></div></div>';
+    const tags = String(it.fitMatchReason || "").split(/\s*·\s*/).filter(Boolean);
+    if (tags.length) {
+      h += '<div class="find-badges mt8">' + tags.slice(0, 4).map(function (r) {
         return '<span class="fbadge">' + esc(r) + "</span>";
       }).join("") + "</div>";
     }
+    const meta = [it.category, it.size ? it.size + " 사이즈" : "", it.weight].filter(Boolean).join(" · ");
     h += '<div class="flex between center mt10"><div class="stock-price">' + wonText(it.price) + "</div>" +
-      '<div class="tiny muted" style="text-align:right">' + esc([it.cat, it.size ? it.size + " 사이즈" : "", it.weight].filter(Boolean).join(" · ")) + "</div></div>";
+      '<div class="tiny muted" style="text-align:right">' + esc(meta) + "</div></div>";
     const rows = [];
     if (it.drive) rows.push(["변속", it.drive]);
     if (it.brake) rows.push(["브레이크", it.brake]);
     if (it.frame) rows.push(["프레임", it.frame]);
-    if (it.height) rows.push(["권장 키", it.height]);
+    if (it.recommendedHeight) rows.push(["권장 키", it.recommendedHeight]);
     if (rows.length) {
-      h += '<div class="mt8">' + rows.slice(0, 3).map(function (r) {
+      h += '<div class="mt8">' + rows.slice(0, 4).map(function (r) {
         return '<div class="kv"><span class="k">' + r[0] + '</span><span class="v">' + esc(r[1]) + "</span></div>";
       }).join("") + "</div>";
     }
     if (it.color) h += '<div class="tiny muted mt6">색상 ' + esc(it.color) + " · 다른 색상·사이즈는 매장 문의</div>";
-    const label = (it.brand ? it.brand + " " : "") + name + (it.color ? " " + it.color : "") + (it.size ? " " + it.size : "");
+    const label = [brand, name, it.color, it.size].filter(Boolean).join(" ");
     h += '<div class="flex gap6 wrap mt10">' +
-      '<button class="btn btn-light btn-sm" type="button" data-act="find-cmp" data-i="' + b.i + '">' + ic("plus") + "비교함 담기</button>" +
+      '<button class="btn btn-light btn-sm" type="button" data-act="find-cmp" data-i="' + idx + '">' + ic("plus") + "비교함 담기</button>" +
       '<a class="btn btn-lime btn-sm" href="' + esc(inqHref(label)) + '">' + ic("copy") + "이 모델 문의 · 예약</a>" +
       "</div></div>";
     return h;
@@ -949,7 +1051,9 @@
     return '<a class="btn btn-light btn-block mt8" href="#/f/compare">' + ic("compare") + "비교함 " + n + "/3 · 비교하기</a>";
   }
   function addToCompare(index) {
-    const id = "shop:" + index;
+    const it = FIND.items[index];
+    if (!it) return;
+    const id = "shop:" + poolAdd(normRecItem(it));
     const slots = ["a", "b", "c"];
     if (slots.some(function (s) { return CMP[s] === id; })) { toast("이미 비교함에 있습니다."); return; }
     let slot = slots.filter(function (s) { return !CMP[s]; })[0] || "c";
@@ -960,32 +1064,185 @@
     if (box) box.innerHTML = findCmpBarHTML();
   }
 
-  function findFallbackHTML() {
-    const loose = findGroups(findRows({ keepUnknown: true }));
-    let h = '<div class="note">' + ic("alert") +
-      "<div><b>조건에 딱 맞는 모델이 없습니다.</b> 아래는 조건을 조금 넓힌 후보입니다. 원하는 모델이 있으면 매장으로 바로 문의해 주세요.</div></div>";
-    if (loose.length) {
-      h += '<div class="list mt10">' + loose.slice(0, 5).map(findCardHTML).join("") + "</div>";
+  function findResultsHTML() {
+    if (FIND.loading) {
+      return '<div class="card"><div class="flex center gap10"><span class="spin"></span><div><b>매장 실재고를 확인하고 있습니다…</b><div class="tiny muted">조건에 맞는 자전거를 최대 5대만 보여드립니다</div></div></div></div>';
     }
-    h += '<div class="flex gap6 wrap mt10">' +
-      '<button class="btn btn-light btn-sm" type="button" data-act="find-reset">' + ic("trash") + "조건 초기화</button>" +
-      (phoneDigits() ? '<a class="btn btn-dark btn-sm" href="tel:' + esc(phoneDigits()) + '">' + ic("phone") + "매장 전화</a>" : "") +
-      '<a class="btn btn-lime btn-sm" href="#/f/inquiry">' + ic("copy") + "찾는 자전거 문의</a>" +
+    if (!FIND.items.length) {
+      let h = '<div class="note">' + ic("alert") +
+        "<div><b>조건에 맞는 매장 보유 모델을 찾지 못했습니다.</b> 예산이나 조건을 조금 넓히거나 매장에 직접 문의해 주세요.</div></div>" +
+        '<div class="flex gap6 wrap mt10">' +
+        '<button class="btn btn-light btn-sm" type="button" data-act="find-reset">' + ic("trash") + "조건 초기화</button>" +
+        (phoneDigits() ? '<a class="btn btn-dark btn-sm" href="tel:' + esc(phoneDigits()) + '">' + ic("phone") + "매장 전화</a>" : "") +
+        '<a class="btn btn-lime btn-sm" href="#/f/inquiry">' + ic("copy") + "찾는 자전거 문의</a>" +
+        "</div>";
+      return h;
+    }
+    let h = "";
+    if (FIND.source === "local") {
+      h += '<div class="note mt8">' + ic("alert") + "<div>지금은 매장 실시간 재고에 연결하지 못해 <b>앱에 저장된 대표 모델</b> 기준으로 보여드립니다. 실제 재고·가격은 매장에 문의해 주세요.</div></div>";
+    } else {
+      h += '<div class="tiny muted mb8"><b style="color:var(--ink)">매장 실재고</b>에서 고객님 조건에 가장 잘 맞는 순서입니다.</div>';
+    }
+    h += '<div class="list">' + FIND.items.map(findCardHTML).join("") + "</div>";
+    h += '<div class="note info mt12">' + ic("phone") + '<div>원하시는 모델이 없으면 <b>매장에 직접 문의</b>해 주세요. 매장에서 맞는 한 대를 찾아 드립니다.</div></div>';
+    h += '<a class="btn btn-light btn-block mt8" href="#/f/inquiry">' + ic("copy") + "매장에 문의하기</a>";
+    return h;
+  }
+
+  /* 피팅 결과 CTA(#/f/finder?genre=...&height=...&inseam=...&size=...&frame=...&posture=...) 연결 */
+  function prefillFinderFromQS() {
+    const raw = String(location.hash || "");
+    if (raw.indexOf("?") < 0) return;
+    const qs = routeQS();
+    const g = String(qs.genre || qs.purpose || "").toLowerCase();
+    const gmap = { road: "road", gravel: "gravel", mtb: "mtb", hybrid: "hybrid", mini: "folding", folding: "folding", commute: "commute", kids: "kids", ebike: "ebike" };
+    let touched = false;
+    if (g && gmap[g] && FIND_PURPOSES.some(function (x) { return x.id === gmap[g]; })) { RC.purpose = gmap[g]; touched = true; }
+    if (qs.height) { const h = Number(qs.height); if (h >= 110 && h <= 200) { RC.height = Math.round(h); touched = true; } }
+    RC.inseam = "";
+    if (qs.inseam) { const n = Number(qs.inseam); if (n >= 50 && n <= 130) { RC.inseam = String(n); touched = true; } }
+    RC.size = qs.size ? String(qs.size).slice(0, 12) : "";
+    RC.frameSize = qs.frame ? String(qs.frame).slice(0, 8) : "";
+    RC.posture = (qs.posture === "comfort" || qs.posture === "race" || qs.posture === "balanced") ? qs.posture : "balanced";
+    if (qs.budget) RC.budget = qs.budget;
+    if (qs.brake) RC.brake = qs.brake;
+    if (qs.material) RC.frame = qs.material;
+    if (touched) {
+      finderSeeded = true;
+      FIND.key = "";
+      FIND.items = [];
+      FIND.source = "";
+      const p = findPurpose();
+      const bits = ["키 " + RC.height + "cm"];
+      if (RC.inseam) bits.push("인심 " + RC.inseam + "cm");
+      bits.push(p.label);
+      bits.push(RC.posture === "comfort" ? "편안한 투어링" : RC.posture === "race" ? "레이스·에어로" : "균형");
+      if (RC.size) bits.push("목표 " + RC.size);
+      else if (RC.frameSize) bits.push("목표 " + RC.frameSize + "cm");
+      FIND.prefillNote = bits.join(" · ");
+    }
+    try { history.replaceState(null, "", "#/f/finder"); } catch (e) {}
+  }
+
+  /* ---------------- 화면: 내게 맞는 자전거 찾기 ---------------- */
+  function pageRecommend() {
+    seedFinderFromProfile();
+    prefillFinderFromQS();
+    const purpose = findPurpose();
+    const advice = finderAdvice();
+    const budget = FIND_BUDGETS.filter((x) => x.id === RC.budget)[0] || FIND_BUDGETS[0];
+    const advOpen = RC.brake !== "all" || RC.frame !== "all";
+    let h = pageHead("내게 맞는 자전거 찾기", "키·예산·용도 3단계 · 매장 실재고 기준", "finder");
+    if (FIND.prefillNote) {
+      h += '<div class="note info mb8">' + ic("ruler") + "<div><b>피팅 결과에서 불러왔습니다.</b> " + esc(FIND.prefillNote) + "</div></div>";
+    }
+
+    // 1) 주행 목적
+    h += '<div class="card find-step"><div class="step-head"><span class="step-no">1</span><b>주행 목적</b><span class="step-val">' + esc(purpose.label) + "</span></div>" +
+      '<div class="chips mt10" id="fpPurpose">' + FIND_PURPOSES.map(function (x) {
+        return '<button class="chip' + (RC.purpose === x.id ? " active" : "") + '" data-fp="' + x.id + '">' + esc(x.label) + "</button>";
+      }).join("") + "</div>" +
+      '<div class="tiny muted mt8">' + esc(purpose.hint) + "</div></div>";
+
+    // 2) 키 → 프레임·휠 자동 계산
+    h += '<div class="card find-step"><div class="step-head"><span class="step-no">2</span><b>키</b><span class="step-val" id="fhVal">' + RC.height + "cm</span></div>" +
+      '<input id="fpHeight" type="range" min="110" max="200" step="1" value="' + RC.height + '" aria-label="키">' +
+      '<div class="tiny muted flex between mt4"><span>110cm</span><span>200cm</span></div>' +
+      '<div id="fitBox" class="mt10">' + fitBoxHTML(advice) + "</div>" +
+      (RC.inseam ? '<div class="tiny muted mt6">피팅 인심 ' + esc(RC.inseam) + 'cm 반영 · <a href="#/f/fit" style="text-decoration:underline">피팅 다시 계산</a></div>' : "") +
+      "</div>";
+
+    // 3) 예산
+    h += '<div class="card find-step"><div class="step-head"><span class="step-no">3</span><b>예산</b><span class="step-val">' + esc(budget.label) + "</span></div>" +
+      '<div class="chips mt10" id="fpBudget">' + FIND_BUDGETS.map(function (x) {
+        return '<button class="chip' + (RC.budget === x.id ? " active" : "") + '" data-fbgt="' + x.id + '">' + esc(x.label) + "</button>";
+      }).join("") + "</div></div>";
+
+    // 4) 세부 조건 (선택)
+    h += '<details class="acc find-adv"' + (advOpen ? " open" : "") + "><summary><span class=\"idx\">4</span><span class=\"t\"><strong>세부 조건 (선택)</strong><span>브레이크 · 프레임 재질</span></span><span class=\"chev\">" + ic("back") + "</span></summary>" +
+      '<div class="acc-body"><div class="field mt12"><span class="field-label">브레이크</span><div class="chips" id="fpBrake">' +
+      FIND_BRAKES.map(function (x) {
+        return '<button class="chip' + (RC.brake === x.id ? " active" : "") + '" data-fbr="' + x.id + '">' + esc(x.label) + "</button>";
+      }).join("") + "</div></div>" +
+      '<div class="field" style="margin-bottom:0"><span class="field-label">프레임 재질</span><div class="chips" id="fpFrame">' +
+      FIND_FRAMES.map(function (x) {
+        return '<button class="chip' + (RC.frame === x.id ? " active" : "") + '" data-ffr="' + x.id + '">' + esc(x.label) + "</button>";
+      }).join("") + "</div></div></div></details>";
+
+    // 결과
+    h += '<div class="section"><div class="section-head"><h2>추천 결과</h2></div>' +
+      '<div id="findResults">' + findResultsHTML() + "</div>" +
+      '<div id="findCmp">' + findCmpBarHTML() + "</div>" +
+      '<div class="note info mt12">' + ic("shield") + "<div>사이즈와 판매 가능 여부는 매일 달라집니다. 마음에 드는 모델은 <b>문의·예약</b>으로 남겨주시면 매장에서 실물과 사이즈를 확인해 드립니다.</div></div>" +
       "</div>";
     return h;
   }
 
-  function findResultsHTML() {
-    const rows = findRows();
-    const groups = findGroups(rows);
-    if (!groups.length) return findFallbackHTML();
-    // 고객에게는 가장 잘 맞는 5대까지만 보여줍니다 (전체 재고 목록으로 쓰이지 않도록)
-    const top = groups.slice(0, 5);
-    let h = '<div class="tiny muted mb8"><b style="color:var(--ink)">고객님 조건에 가장 잘 맞는 순서</b>로 보여드립니다.</div>';
-    h += '<div class="list">' + top.map(findCardHTML).join("") + "</div>";
-    h += '<div class="note info mt12">' + ic("phone") + '<div>원하시는 모델이 없으면 <b>매장에 직접 문의</b>해 주세요. 매장에서 맞는 한 대를 찾아 드립니다.</div></div>';
-    h += '<a class="btn btn-light btn-block mt8" href="#/f/inquiry">' + ic("copy") + "매장에 문의하기</a>";
-    return h;
+  function resetFinder() {
+    RC.purpose = "commute";
+    RC.height = 173;
+    RC.inseam = "";
+    RC.size = "";
+    RC.frameSize = "";
+    RC.posture = "balanced";
+    RC.budget = "all";
+    RC.brake = "all";
+    RC.frame = "all";
+    FIND.key = "";
+    FIND.items = [];
+    FIND.source = "";
+    FIND.prefillNote = "";
+  }
+
+  function bindRecommend() {
+    bindCommon();
+    const pp = $("#fpPurpose");
+    if (pp) pp.addEventListener("click", function (e) {
+      const b = e.target.closest("[data-fp]");
+      if (!b) return;
+      RC.purpose = b.getAttribute("data-fp");
+      RC.size = "";
+      RC.frameSize = "";
+      render();
+    });
+    const pb = $("#fpBudget");
+    if (pb) pb.addEventListener("click", function (e) {
+      const b = e.target.closest("[data-fbgt]");
+      if (!b) return;
+      RC.budget = b.getAttribute("data-fbgt");
+      render();
+    });
+    const br = $("#fpBrake");
+    if (br) br.addEventListener("click", function (e) {
+      const b = e.target.closest("[data-fbr]");
+      if (!b) return;
+      RC.brake = b.getAttribute("data-fbr");
+      render();
+    });
+    const fr = $("#fpFrame");
+    if (fr) fr.addEventListener("click", function (e) {
+      const b = e.target.closest("[data-ffr]");
+      if (!b) return;
+      RC.frame = b.getAttribute("data-ffr");
+      render();
+    });
+    const hr = $("#fpHeight");
+    if (hr) {
+      hr.style.setProperty("--p", ((RC.height - 110) / 90 * 100) + "%");
+      hr.addEventListener("input", function () {
+        RC.height = Number(hr.value);
+        hr.style.setProperty("--p", ((RC.height - 110) / 90 * 100) + "%");
+        const v = $("#fhVal");
+        if (v) v.textContent = RC.height + "cm";
+        const fb = $("#fitBox");
+        if (fb) fb.innerHTML = fitBoxHTML(finderAdvice());
+        RC.size = "";
+        RC.frameSize = "";
+        requestRecommend();
+      });
+    }
+    requestRecommend();
   }
 
   /* ---------------- 호환성 ---------------- */
@@ -1169,7 +1426,7 @@
         { href: "#/f/booking", icon: "tool", t: "점검 · 수리 예약", s: "증상 고르고 바로 접수" }
       ] },
       { t: "핵심 메뉴", items: [
-        { href: "#/f/recommend", icon: "route", t: "내게 맞는 자전거 찾기", s: "키·예산·용도로 추천" },
+        { href: "#/f/finder", icon: "route", t: "내게 맞는 자전거 찾기", s: "키·예산·용도로 추천" },
         { href: "#/f/pressure", icon: "gauge", t: "타이어 공기압 계산", s: "폭·총중량·노면으로 PSI" },
         { href: "#/f/check", icon: "bell", t: "내 자전거 점검 알림", s: "항목 " + c.total + "개 · 휴대폰 알림", cnt: checkCnt },
         { href: "#/f/profile", icon: "user", t: "내 정보 · 내 자전거", s: prof ? "저장됨 · " + (profileBikeLabel(prof) || "자전거 미등록") : "10초 등록 · 연락처 관리" },
@@ -1247,12 +1504,6 @@
     { k: "chain", label: "체인", km: 2000, tip: "오일 · 늘어남" },
     { k: "pad", label: "브레이크 패드", km: 1500, tip: "패드 마모 · 제동" },
     { k: "tire", label: "타이어 · 기본점검", km: 500, tip: "공기압 · 마모" }
-  ];
-  const FIT_TYPES = [
-    { id: "road", label: "로드" },
-    { id: "mtb", label: "MTB" },
-    { id: "hybrid", label: "하이브리드" },
-    { id: "mini", label: "미니벨로" }
   ];
   const CODE_RE = /^YM-[0-9]{4}-[0-9]{3}$/;
 
@@ -1623,117 +1874,308 @@
     else done();
   }
 
-  /* ---------------- 화면: 프레임 사이즈 · 안장높이 ---------------- */
+  /* ---------------- 화면: 장르별 정밀 피팅 계산기 (#/f/fit) ----------------
+     · 입력: 키(cm), 인심(cm, 선택 — 비우면 키×0.465 추정치로 명시),
+             자전거 장르(로드/그래블·CX/MTB/하이브리드·시티/미니벨로·폴딩),
+             선호 자세(편안한 투어링/균형/레이스·에어로)
+     · 출력: 안장 높이(BB~안장 상단, LeMond + 장르·자세 보정),
+             적정 프레임 사이즈, 핸들바 낙차, 추천 스템·리치, 무릎 굴곡 목표
+     · 모든 숫자는 '계산 근거 · 참고 기준' 접이식 박스에 공식·출처와 함께 표시
+     ============================================================ */
+  const FIT_DISCIPLINES = [
+    { id: "road", label: "로드" },
+    { id: "gravel", label: "그래블 / 사이클로크로스" },
+    { id: "mtb", label: "MTB (XC / 트레일)" },
+    { id: "hybrid", label: "하이브리드 / 시티" },
+    { id: "mini", label: "미니벨로 / 폴딩" }
+  ];
+  const FIT_POSTURES = [
+    { id: "comfort", label: "편안한 투어링", hint: "허리·목이 편하고 시야가 넓은 자세" },
+    { id: "balanced", label: "균형", hint: "편안함과 효율의 중간" },
+    { id: "race", label: "레이스 · 에어로", hint: "낮고 길게 — 유연성·코어가 받쳐줄 때" }
+  ];
+  function fitLabelOf(list, id) {
+    const hit = list.filter(function (x) { return x.id === id; })[0] || list[0];
+    return hit ? hit.label : "";
+  }
+  function round1(n) { return Math.round(n * 10) / 10; }
+
   function loadFit() {
     const f = lsGet(FIT_KEY, null);
-    if (!f || typeof f !== "object") return { h: 173, inseam: "", type: "road" };
-    return { h: Number(f.h) || 173, inseam: f.inseam || "", type: f.type || "road" };
+    if (!f || typeof f !== "object") return { h: 173, inseam: "", discipline: "road", posture: "balanced" };
+    const oldType = f.discipline || f.type || "road";
+    const disc = FIT_DISCIPLINES.some(function (d) { return d.id === oldType; }) ? oldType : "road";
+    const posture = FIT_POSTURES.some(function (p) { return p.id === f.posture; }) ? f.posture : "balanced";
+    return { h: Number(f.h) || 173, inseam: f.inseam || "", discipline: disc, posture: posture };
   }
   const FIT = loadFit();
 
-  function fitCalc() {
-    const type = FIT.type || "road";
-    const h = Math.max(120, Math.min(215, Number(FIT.h) || 173));
-    const given = Number(FIT.inseam) || 0;
-    const inseam = given > 0 ? given : Math.round(h * 0.465 * 10) / 10;
-    const est = !(given > 0);
-    const saddle = Math.round(inseam * 0.883 * 10) / 10;
-    let frame = "", letter = "", inch = "", note = "", extra = "";
-    if (type === "road") {
-      const cm = Math.round(inseam * 0.65);
-      letter = cm >= 58 ? "XL" : cm >= 55 ? "L" : cm >= 52 ? "M" : cm >= 48 ? "S" : "XS";
-      frame = cm + "cm";
-      inch = (Math.round((cm / 2.54) * 10) / 10) + "인치";
-      extra = "핸들바는 안장보다 3~5cm 낮게";
-      note = "요즘 로드는 리치·스택으로 고르지만, 클래식 기준으로는 이 사이즈가 출발점입니다.";
-    } else if (type === "mtb") {
-      const table = [[160, 13.5, "XS"], [165, 15, "S"], [172, 16.5, "M"], [180, 18.5, "L"], [999, 20, "XL"]];
-      const row = table.filter(function (r) { return h < r[0]; })[0] || table[table.length - 1];
-      frame = row[1] + "인치";
-      letter = row[2];
-      inch = row[1] + "인치";
-      extra = "스템 50~70mm · 핸들바는 안장과 비슷하게";
-      note = "MTB는 안장에 앉았을 때 발이 땅에 닿는지(스탠드오버)를 꼭 확인하세요.";
-    } else if (type === "hybrid") {
-      const table = [[158, 15, "S"], [168, 17, "M"], [178, 19, "L"], [999, 21, "XL"]];
-      const row = table.filter(function (r) { return h < r[0]; })[0] || table[table.length - 1];
-      frame = row[1] + "인치 (" + Math.round(row[1] * 2.54) + "cm)";
-      letter = row[2];
-      inch = row[1] + "인치";
-      extra = "핸들바는 안장보다 0~3cm 높게 (편한 자세)";
-      note = "하이브리드·생활차는 조금 작게 타는 편이 정차할 때 편합니다.";
-    } else {
-      frame = "원 사이즈 (20인치 휠)";
-      letter = "ONE";
-      inch = "20인치";
-      extra = "안장~핸들 높이 차이를 작게";
-      note = "미니벨로는 대부분 한 사이즈입니다. 안장 높이와 핸들 높이로 자세를 맞춥니다.";
-    }
-    return { h: h, inseam: inseam, est: est, saddle: saddle, frame: frame, letter: letter, inch: inch, note: note, extra: extra, type: type };
+  function fitInseamInfo(h, raw) {
+    const given = Number(raw) || 0;
+    if (given > 0) return { inseam: Math.round(given * 10) / 10, est: false, lo: given, hi: given };
+    const mid = Math.round(h * 0.465 * 10) / 10;
+    return { inseam: mid, est: true, lo: Math.round(h * 0.45 * 10) / 10, hi: Math.round(h * 0.47 * 10) / 10 };
   }
+  function fitLetterFromCm(cm, disc, h) {
+    if (disc === "hybrid" || disc === "mtb") {
+      if (h < 160) return "XS";
+      if (h < 170) return "S";
+      if (h < 180) return "M";
+      if (h < 190) return "L";
+      return "XL";
+    }
+    if (cm < 47) return "XS";
+    if (cm < 51) return "S";
+    if (cm < 55) return "M";
+    if (cm < 58.5) return "L";
+    return "XL";
+  }
+
+  /* 장르·자세·키·인심 → 안장 높이·프레임·낙차·스템·근거 */
+  function fitCompute(opts) {
+    opts = opts || {};
+    const disc = opts.discipline || "road";
+    const posture = opts.posture || "balanced";
+    const h = Math.max(120, Math.min(215, Number(opts.h) || 173));
+    const ii = fitInseamInfo(h, opts.inseam);
+    const inseam = ii.inseam;
+    const discLabel = fitLabelOf(FIT_DISCIPLINES, disc);
+    const postLabel = fitLabelOf(FIT_POSTURES, posture);
+
+    /* 1) 안장 높이: LeMond 인심 × 0.883 (BB 중심~안장 상단) + 장르·자세 보정 */
+    const saddleOffsets = {
+      road:   { comfort: -0.5, balanced: 0,    race: 0.3 },
+      gravel: { comfort: -0.7, balanced: -0.3, race: 0 },
+      mtb:    { comfort: -1.5, balanced: -1.0, race: -0.5 },
+      hybrid: { comfort: -1.2, balanced: -0.8, race: -0.3 },
+      mini:   { comfort: -1.0, balanced: -0.6, race: 0 }
+    };
+    const off = (saddleOffsets[disc] || saddleOffsets.road)[posture];
+    const lemond = round1(inseam * 0.883);
+    const saddleCm = round1(lemond + off);
+    const saddle = { base: lemond, offset: off, cm: saddleCm, lo: round1(saddleCm - 0.5), hi: round1(saddleCm + 0.5) };
+    const hamley = round1(inseam * 1.09);
+    const knee = (posture === "comfort" || disc === "hybrid") ? "30°~35° (편안한 자세)" : "25°~35°";
+
+    /* 2) 적정 프레임 사이즈 */
+    const nudge = posture === "comfort" ? 0.5 : posture === "race" ? -0.5 : 0;
+    let frame = null, frameFormula = "";
+    if (disc === "road" || disc === "gravel") {
+      const factor = disc === "road" ? 0.665 : 0.67;
+      const raw = inseam * factor;
+      const cm = raw + nudge;
+      const cmr = Math.round(cm);
+      const letter = fitLetterFromCm(cm, disc, h);
+      frame = { main: cmr + "cm", letter: letter, sub: cmr + "cm (" + letter + ") · 약 " + round1(cmr / 2.54) + "인치", cm: cmr, paramSize: letter, paramFrame: String(cmr) };
+      frameFormula = (disc === "road" ? "로드" : "그래블") + " 인심 × " + factor + " = " + round1(raw) + "cm"
+        + (nudge ? " · " + postLabel + " 보정 " + (nudge > 0 ? "+" : "") + nudge + "cm" : "")
+        + " → " + cmr + "cm (" + letter + ")";
+    } else if (disc === "mtb") {
+      const rawIn = inseam * 0.226;
+      const inch = round1(rawIn + nudge);
+      const cm = Math.round(inch * 2.54);
+      const letter = fitLetterFromCm(cm, disc, h);
+      frame = { main: inch + "인치", letter: letter, sub: inch + "인치 (" + cm + "cm) · " + letter, cm: cm, inch: inch, paramSize: "", paramFrame: String(cm) };
+      frameFormula = "MTB 인심 × 0.226 = " + round1(rawIn) + "인치"
+        + (nudge ? " · " + postLabel + " 보정 " + (nudge > 0 ? "+" : "") + nudge + "인치" : "")
+        + " → " + inch + "인치 (" + cm + "cm)";
+    } else if (disc === "hybrid") {
+      const raw = inseam * 0.685;
+      const cm = raw + nudge;
+      const cmr = Math.round(cm);
+      const letter = fitLetterFromCm(cm, disc, h);
+      frame = { main: cmr + "cm", letter: letter, sub: cmr + "cm (" + letter + ") · 약 " + round1(cmr / 2.54) + "인치", cm: cmr, paramSize: letter, paramFrame: String(cmr) };
+      frameFormula = "하이브리드 인심 × 0.685 = " + round1(raw) + "cm"
+        + (nudge ? " · " + postLabel + " 보정 " + (nudge > 0 ? "+" : "") + nudge + "cm" : "")
+        + " → " + cmr + "cm (" + letter + ")";
+    } else {
+      const wheel = h < 158 ? 16 : 20;
+      frame = { main: "원 사이즈", letter: "ONE", sub: wheel + "인치 휠 권장 · 안장·핸들포스트 높이 조절로 맞춤", wheel: wheel, paramSize: String(wheel), paramFrame: "" };
+      frameFormula = "미니벨로·폴딩은 대부분 한 사이즈 — 키 " + h + "cm → " + wheel + "인치 휠 권장 (공통 권장 키 145~185cm, 모델별 상이)";
+    }
+
+    /* 3) 핸들바 낙차 (Saddle-to-Bar Drop, +면 핸들바가 안장 아래) */
+    const dropTable = {
+      road:   { comfort: [0, 2],   balanced: [3, 6],   race: [6, 10] },
+      gravel: { comfort: [0, 2],   balanced: [2, 4],   race: [4, 6] },
+      mtb:    { comfort: [-2, 0],  balanced: [0, 2],   race: [2, 4] },
+      hybrid: { comfort: [-4, -2], balanced: [-2, 0],  race: [0, 2] },
+      mini:   { comfort: [-3, -1], balanced: [-1, 1],  race: [0, 2] }
+    };
+    const dr = (dropTable[disc] || dropTable.road)[posture];
+    const dropMid = round1((dr[0] + dr[1]) / 2);
+    let dropHead;
+    if (dropMid > 0) dropHead = dropMid + "cm (" + dr[0] + "~" + dr[1] + "cm) · 핸들바가 안장보다 " + dropMid + "cm 낮음";
+    else if (dropMid < 0) dropHead = "약 " + Math.abs(dropMid) + "cm 높음 (" + dr[0] + "~" + dr[1] + "cm) · 핸들바가 안장보다 높음";
+    else dropHead = "0cm (" + dr[0] + "~" + dr[1] + "cm) · 안장과 같은 높이";
+    const drop = { lo: dr[0], hi: dr[1], mid: dropMid, headline: dropHead };
+
+    /* 4) 추천 스템·리치 */
+    let stem;
+    if (disc === "road") stem = { text: { XS: "80~90mm", S: "80~90mm", M: "90~100mm", L: "100~110mm", XL: "110~120mm" }[frame.letter] || "90~100mm", note: "핸들바 리치 75~85mm · 드롭 125~130mm · 스페이서로 미세 조정" };
+    else if (disc === "gravel") stem = { text: { XS: "70~80mm", S: "70~80mm", M: "80~90mm", L: "90~100mm", XL: "100~110mm" }[frame.letter] || "80~90mm", note: "플레어 핸들바 42~44cm · 로드보다 1~2cm 짧고 편안하게" };
+    else if (disc === "mtb") stem = { text: { XS: "40~50mm", S: "40~50mm", M: "50~60mm", L: "60~70mm", XL: "70~80mm" }[frame.letter] || "50~60mm", note: "핸들바 760~780mm · 짧은 스템으로 조향 안정" };
+    else if (disc === "hybrid") stem = { text: { XS: "70~80mm", S: "80~90mm", M: "90~100mm", L: "100~110mm", XL: "110~120mm" }[frame.letter] || "90~100mm", note: "높이 조절 스템·각도 스템으로 상체 세우기 · 플랫바 600~640mm" };
+    else stem = { text: "조절식 핸들포스트", note: "핸들포스트 높이 340~440mm 범위(DAHON Route 기준) · 핸들바 폭 560~580mm" };
+
+    /* 5) 계산 근거·참고 기준 (접이식 박스에 그대로 표시) */
+    const evidence = [
+      { t: "안장 높이 — LeMond 공식", v: "인심 " + inseam + "cm × 0.883 = " + lemond + "cm (BB 중심~안장 상단). " + discLabel + " · " + postLabel + " 보정 " + (off > 0 ? "+" : "") + off + "cm = " + saddleCm + "cm. 개인차 보정 범위 " + saddle.lo + "~" + saddle.hi + "cm.", src: "Greg LeMond & Kent Gordis, Greg LeMond's Complete Book of Bicycling (1987) · Colorado Cyclist Bike Fit Guide (coloradocyclist.com/pages/bike-fit) · Hincapie Sportswear sizing guide" },
+      { t: "검산 — Hamley & Thomas (1967)", v: "인심 × 1.09 = " + hamley + "cm (페달면~안장 상단, 크랭크 길이 포함). LeMond 값은 크랭크·페달을 뺀 BB~안장 기준이라, 두 값을 비교할 때는 크랭크 길이만큼 차이가 납니다.", src: "Hamley & Thomas, Journal of Physiology (1967) · Cycling Weekly, 'Saddle height: how to get it right' (2024)" },
+      { t: "무릎 각도 — Holmes 방법", v: "페달이 가장 아래(6시)에 있을 때 정적 무릎 굴곡 25~35°. 편안한 자세·하이브리드는 30~35° 목표. 동적(페달링 중) 기준은 30~40° 또는 33~43°로 측정 조건이 다릅니다.", src: "Holmes, Pruitt & Whalen (1994) · Millour et al. (2019), Acta Bioeng. Biomech. · Cycling Weekly (2024) · Holliday & Swart (2021), PMC9219349" },
+      { t: "프레임 사이즈", v: frameFormula + ". 브랜드·모델마다 표기(지오메트리)가 달라 키 기준 XS~XL과 함께 확인해야 합니다.", src: "Ergon Bike frame size guide · ADAC Rahmenhöhe · Alltricks bike size guide · superdevtools.com bike-size-calculator · Trek Bike Size Guide (trekbikes.com) · Giant Rider Height vs Frame Size Chart · cyclestore.co.uk Giant size guide" },
+      { t: "핸들바 낙차 (Saddle-to-Bar Drop)", v: discLabel + " · " + postLabel + " 권장 범위 " + dr[0] + "~" + dr[1] + "cm (양수가 안장 아래, 음수가 안장 위).", src: "Retul DIY bike fit guide (via dincalculator.com) · British Cycling 'DIY road and mountain bike fit' · GymCreek handlebar drop reference table · RideDNA glossary" },
+      { t: "스템·리치 감각", v: stem.text + " · " + stem.note + ". 같은 프레임이라도 스템 길이로 1~2cm는 조절되니, 손이 저리거나 어깨가 뭉치면 먼저 스템을 줄여 보세요.", src: "일반 정비·피팅 관례 (매장 실측 우선)" },
+      { t: "미니벨로 · 폴딩 기준", only: "mini", v: "대부분 한 사이즈로, 안장·핸들포스트 높이 조절로 맞춥니다. 20인치 모델 다수가 145~185cm를 커버(DAHON Route 142~193cm, 삼천리 스몰박스 155~185cm). 키 " + h + "cm → " + (frame.wheel || (h < 158 ? 16 : 20)) + "인치 휠 권장.", src: "DAHON Route spec sheet · Violi D10 spec (145~185cm) · 삼천리 스몰박스 7D 안내 (155~185cm) · alton M1 (165~170cm)" },
+      { t: "인심 추정값 안내", v: ii.est ? "인심을 입력하지 않아 키 × 0.465 추정치(" + inseam + "cm)를 사용했습니다. 추정 범위는 키 × 0.45~0.47 = " + ii.lo + "~" + ii.hi + "cm 이며, 실제 측정값을 넣으면 결과가 달라집니다." : "직접 입력한 인심 " + ii.inseam + "cm 를 사용했습니다.", src: "BikeSize methodology (inseam = height × 0.468 fallback) · 본 앱 추정 비율 0.45~0.47" }
+    ].filter(function (e) { return !e.only || e.only === disc; });
+
+    return {
+      h: h, inseam: inseam, est: ii.est, estLo: ii.lo, estHi: ii.hi,
+      discipline: disc, disciplineLabel: discLabel, posture: posture, postureLabel: postLabel,
+      saddle: saddle, hamley: hamley, knee: knee, frame: frame, drop: drop, stem: stem, evidence: evidence
+    };
+  }
+
+  function fitCalc() {
+    return fitCompute({ h: FIT.h, inseam: FIT.inseam, discipline: FIT.discipline, posture: FIT.posture });
+  }
+
+  function fitFinderHref(c) {
+    const parts = [];
+    const add = function (k, v) {
+      if (v !== "" && v !== null && v !== undefined) parts.push(encodeURIComponent(k) + "=" + encodeURIComponent(v));
+    };
+    add("genre", c.discipline);
+    add("height", c.h);
+    if (!c.est) add("inseam", c.inseam);
+    if (c.frame.paramSize) add("size", c.frame.paramSize);
+    if (c.frame.paramFrame) add("frame", c.frame.paramFrame);
+    add("posture", c.posture);
+    return "#/f/finder?" + parts.join("&");
+  }
+
+  function fitInseamHintText() {
+    const ii = fitInseamInfo(Math.max(120, Math.min(215, Number(FIT.h) || 173)), FIT.inseam);
+    if (ii.est) return "인심을 비워 두면 키 × 0.465 추정치(" + ii.inseam + "cm)로 계산합니다 · 추정 범위 " + ii.lo + "~" + ii.hi + "cm (키 × 0.45~0.47)";
+    return "입력한 인심 " + ii.inseam + "cm 기준으로 계산합니다.";
+  }
+
   function fitResultHTML() {
     const c = fitCalc();
-    return '<div class="stat-grid">' +
-        '<div class="stat lime"><div class="k">프레임 사이즈</div><div class="v">' + esc(c.letter) + '</div><div class="x">' + esc(c.frame) + "</div></div>" +
-        '<div class="stat"><div class="k">안장 높이 (BB~안장)</div><div class="v">' + c.saddle + '<small>cm</small></div><div class="x">인심 × 0.883</div></div>' +
-      "</div>" +
-      '<div class="kv mt12"><span class="k">인심(다리 안쪽 길이)</span><span class="v">' + c.inseam + "cm" + (c.est ? " (키로 추정)" : "") + "</span></div>" +
-      '<div class="kv"><span class="k">참고</span><span class="v">' + esc(c.extra) + "</span></div>" +
-      '<div class="note info mt12">' + ic("bike") + "<div>" + esc(c.note) + "</div></div>";
-  }
-  function pageFit() {
-    let h = pageHead("사이즈 · 피팅 계산기", "키·인심으로 프레임 사이즈와 안장 높이", "fit");
-    h += '<div class="card"><div class="field"><span class="field-label">키<span class="val" id="fhVal">' + FIT.h + "cm</span></span>" +
-      '<input id="fhRange" type="range" min="140" max="200" step="1" value="' + FIT.h + '"></div>';
-    h += '<div class="field"><label>인심 <span class="thin muted">(선택 · 다리 안쪽 길이)</span></label>' +
-      '<input id="fInseam" type="number" min="50" max="120" step="0.5" inputmode="decimal" placeholder="모르면 비워두세요 (키로 추정)" value="' + esc(FIT.inseam) + '"></div>';
-    h += '<div class="field" style="margin-bottom:0"><span class="field-label">자전거 종류</span><div class="chips" id="fTypeChips">' +
-      FIT_TYPES.map(function (t) {
-        return '<button class="chip lime' + (FIT.type === t.id ? " active" : "") + '" type="button" data-ftype="' + t.id + '">' + t.label + "</button>";
-      }).join("") + "</div></div></div>";
-    h += '<div class="card mt12" id="fitOut">' + fitResultHTML() + "</div>";
-    h += '<button class="btn btn-lime btn-block mt12" type="button" data-act="fit-save">' + ic("check") + "내 차고 자전거에 저장</button>";
-    h += '<div class="note mt12">' + ic("alert") + "<div>계산값은 일반 기준입니다. 같은 키라도 팔 길이·유연성에 따라 다르니, 매장에서 <b>실측 피팅</b>을 한 번 받으시면 정확합니다.</div></div>";
+    let h = '<div class="card mt12">';
+    h += '<div class="stat-grid">' +
+      '<div class="stat lime"><div class="k">안장 높이 (BB~안장 상단)</div><div class="v">' + c.saddle.cm + '<small>cm</small></div><div class="x">인심 × 0.883' + (c.saddle.offset ? " " + (c.saddle.offset > 0 ? "+" : "") + c.saddle.offset + "cm" : "") + '</div></div>' +
+      '<div class="stat"><div class="k">' + (c.discipline === "mini" ? "권장 휠" : "적정 프레임 사이즈") + '</div><div class="v" style="font-size:22px">' + esc(c.discipline === "mini" ? c.frame.wheel + "인치" : c.frame.main) + '</div><div class="x">' + esc(c.discipline === "mini" ? "원 사이즈" : c.frame.letter) + '</div></div>' +
+      '</div>';
+    h += '<div class="kv mt12"><span class="k">프레임 상세</span><span class="v">' + esc(c.frame.sub) + '</span></div>';
+    h += '<div class="kv"><span class="k">핸들바 낙차 (안장→핸들바)</span><span class="v">' + esc(c.drop.headline) + '</span></div>';
+    h += '<div class="kv"><span class="k">추천 스템 · 리치</span><span class="v">' + esc(c.stem.text) + '</span></div>';
+    h += '<div class="kv"><span class="k">무릎 굴곡 목표 (페달 6시)</span><span class="v">' + esc(c.knee) + '</span></div>';
+    h += '<div class="kv"><span class="k">인심</span><span class="v">' + c.inseam + 'cm' + (c.est ? " (추정 " + c.estLo + "~" + c.estHi + "cm)" : "") + '</span></div>';
+    if (c.est) {
+      h += '<div class="note info mt8">' + ic("alert") + "<div>인심을 입력하지 않아 <b>키 × 0.465 추정치</b>로 계산했습니다(추정 범위 " + c.estLo + "~" + c.estHi + "cm). 인심을 직접 넣으면 더 정확해집니다.</div></div>";
+    }
+    h += "</div>";
+
+    h += '<div class="acc-wrap mt10"><details class="acc fit-ev"><summary><span class="idx">증</span><span class="t"><strong>계산 근거 · 참고 기준</strong><span>숫자와 공식·출처를 그대로 확인할 수 있습니다</span></span><span class="chev">' + ic("back") + '</span></summary><div class="acc-body">' +
+      c.evidence.map(function (e) {
+        return '<div class="fit-evr"><b>' + esc(e.t) + '</b><div>' + esc(e.v) + '</div>' + (e.src ? '<div class="fit-src">' + esc(e.src) + '</div>' : "") + "</div>";
+      }).join("") +
+      '<div class="tiny muted mt10">이 값은 일반 기준의 출발점입니다. 같은 키·인심도 팔 길이·유연성·발 크기·크랭크 길이에 따라 달라지므로, 매장에서 실측 피팅으로 한 번 더 확인하세요.</div>' +
+      "</div></details></div>";
+
+    h += '<a class="btn btn-lime btn-block mt12" href="' + esc(fitFinderHref(c)) + '">' + ic("route") + "이 피팅으로 매장 보유 자전거 추천받기</a>";
+    h += '<button class="btn btn-light btn-block mt8" type="button" data-act="fit-save">' + ic("check") + "내 차고 자전거에 저장</button>";
+    h += '<div class="note mt12">' + ic("ruler") + "<div>같은 키라도 다리 길이·유연성에 따라 달라집니다. 계산값은 <b>출발점</b>이고, 최종 사이즈는 매장 실측 피팅에서 확인하세요.</div></div>";
     return h;
   }
+
+  function pageFit() {
+    const postHit = FIT_POSTURES.filter(function (x) { return x.id === FIT.posture; })[0] || FIT_POSTURES[1];
+    let h = pageHead("사이즈 · 정밀 피팅 계산기", "장르·자세별 안장 높이 · 프레임 · 핸들바 낙차", "fit");
+    h += '<div class="card">';
+    h += '<div class="field"><span class="field-label">키<span class="val" id="fhVal">' + FIT.h + "cm</span></span>" +
+      '<input id="fhRange" type="range" min="140" max="210" step="1" value="' + FIT.h + '" aria-label="키">' +
+      '<div class="tiny muted flex between mt4"><span>140cm</span><span>210cm</span></div></div>';
+    h += '<div class="field"><label for="fInseam">인심 <span class="thin muted">(다리 안쪽 길이 · 선택)</span></label>' +
+      '<input id="fInseam" type="number" min="50" max="130" step="0.5" inputmode="decimal" placeholder="모르면 비워두세요 (키로 추정)" value="' + esc(FIT.inseam) + '">' +
+      '<div class="tiny muted mt4">측정: 벽에 등을 대고 책을 다리 사이에 끼워 가랑이에 맞닿게 한 뒤, 바닥~책 윗면까지(cm).</div>' +
+      '<div class="tiny muted mt4" id="fInseamHint">' + esc(fitInseamHintText()) + "</div></div>";
+    h += '<div class="field"><span class="field-label">자전거 장르</span><div class="chips" id="fDiscChips">' +
+      FIT_DISCIPLINES.map(function (t) {
+        return '<button class="chip lime' + (FIT.discipline === t.id ? " active" : "") + '" type="button" data-fdisc="' + t.id + '">' + esc(t.label) + "</button>";
+      }).join("") + "</div></div>";
+    h += '<div class="field" style="margin-bottom:0"><span class="field-label">선호 자세 · 주행 성향</span><div class="chips" id="fPostChips">' +
+      FIT_POSTURES.map(function (t) {
+        return '<button class="chip' + (FIT.posture === t.id ? " active" : "") + '" type="button" data-fpost="' + t.id + '">' + esc(t.label) + "</button>";
+      }).join("") + "</div>" +
+      '<div class="tiny muted mt8" id="fPostHint">' + esc(postHit.label + " — " + postHit.hint) + "</div></div></div>";
+    h += '<div id="fitOut">' + fitResultHTML() + "</div>";
+    return h;
+  }
+
+  function refreshFitOut() {
+    const out = $("#fitOut");
+    if (out) out.innerHTML = fitResultHTML();
+    const hint = $("#fInseamHint");
+    if (hint) hint.textContent = fitInseamHintText();
+    const ph = $("#fPostHint");
+    if (ph) {
+      const p = FIT_POSTURES.filter(function (x) { return x.id === FIT.posture; })[0] || FIT_POSTURES[1];
+      ph.textContent = p.label + " — " + p.hint;
+    }
+  }
+
   function bindFit() {
     const range = $("#fhRange");
     if (range) {
-      range.style.setProperty("--p", ((Number(range.value) - 140) / 60 * 100) + "%");
+      range.style.setProperty("--p", ((Number(range.value) - 140) / 70 * 100) + "%");
       range.addEventListener("input", function () {
         FIT.h = Number(range.value);
-        $("#fhVal").textContent = FIT.h + "cm";
-        range.style.setProperty("--p", ((FIT.h - 140) / 60 * 100) + "%");
+        const v = $("#fhVal");
+        if (v) v.textContent = FIT.h + "cm";
+        range.style.setProperty("--p", ((FIT.h - 140) / 70 * 100) + "%");
         lsSet(FIT_KEY, FIT);
-        $("#fitOut").innerHTML = fitResultHTML();
+        refreshFitOut();
       });
     }
     const ins = $("#fInseam");
     if (ins) ins.addEventListener("input", function () {
       FIT.inseam = ins.value;
       lsSet(FIT_KEY, FIT);
-      $("#fitOut").innerHTML = fitResultHTML();
+      refreshFitOut();
     });
-    const chips = $("#fTypeChips");
-    if (chips) chips.addEventListener("click", function (e) {
-      const b = e.target.closest("[data-ftype]");
+    const dc = $("#fDiscChips");
+    if (dc) dc.addEventListener("click", function (e) {
+      const b = e.target.closest("[data-fdisc]");
       if (!b) return;
-      FIT.type = b.getAttribute("data-ftype");
-      chips.querySelectorAll(".chip").forEach(function (c) { c.classList.toggle("active", c === b); });
+      FIT.discipline = b.getAttribute("data-fdisc");
+      dc.querySelectorAll(".chip").forEach(function (c) { c.classList.toggle("active", c === b); });
       lsSet(FIT_KEY, FIT);
-      $("#fitOut").innerHTML = fitResultHTML();
+      refreshFitOut();
+    });
+    const pc = $("#fPostChips");
+    if (pc) pc.addEventListener("click", function (e) {
+      const b = e.target.closest("[data-fpost]");
+      if (!b) return;
+      FIT.posture = b.getAttribute("data-fpost");
+      pc.querySelectorAll(".chip").forEach(function (c) { c.classList.toggle("active", c === b); });
+      lsSet(FIT_KEY, FIT);
+      refreshFitOut();
     });
   }
   function saveFitToGarage() {
     const c = fitCalc();
     const b = activeBike();
+    const sizeTxt = c.frame.letter + " · " + c.frame.main + (c.discipline === "mini" ? "" : " (" + c.disciplineLabel + ")");
     if (!b) {
-      location.hash = "#/f/garage?add=1&size=" + encodeURIComponent(c.letter + " · " + c.frame) + "&saddle=" + encodeURIComponent(c.saddle + "cm");
+      location.hash = "#/f/garage?add=1&size=" + encodeURIComponent(sizeTxt) + "&saddle=" + encodeURIComponent(c.saddle.cm + "cm");
       toast("자전거 정보를 넣으면 피팅 값도 함께 저장됩니다.");
       return;
     }
-    b.size = c.letter + " · " + c.frame;
-    b.saddle = c.saddle + "cm";
+    b.size = sizeTxt;
+    b.saddle = c.saddle.cm + "cm";
     saveBike(b);
     toast(bikeName(b) + "에 사이즈·안장 높이를 저장했습니다.");
   }
@@ -2100,7 +2542,7 @@
         ? esc(who) + "님,<br>오늘은 어떤 라이딩?"
         : "나에게 딱 맞는 자전거,<br>1분 만에 찾기") + "</h1>" +
       "<p>" + (p && profileBikeLabel(p) ? esc(profileBikeLabel(p)) + " · 공기압과 점검까지 한 번에" : "키·예산·용도로 찾고, 공기압·점검까지 한 번에") + "</p>" +
-      '<a class="btn btn-lime btn-block hero-cta" href="#/f/recommend">' + ic("route") + "내게 맞는 자전거 찾기</a>" +
+      '<a class="btn btn-lime btn-block hero-cta" href="#/f/finder">' + ic("route") + "내게 맞는 자전거 찾기</a>" +
       '<div class="hero-links">' +
         '<a href="#/f/inquiry">찾는 모델이 있으면 매장에 바로 문의' + ic("back") + "</a>" +
       "</div>" +
@@ -2563,118 +3005,6 @@
     });
   }
 
-  /* ---------------- 화면: 내게 맞는 자전거 찾기 ---------------- */
-  function pageRecommend() {
-    seedFinderFromProfile();
-    const purpose = findPurpose();
-    const advice = sizeAdvice(RC.height, purpose.fit);
-    const budget = FIND_BUDGETS.filter((x) => x.id === RC.budget)[0] || FIND_BUDGETS[0];
-    const advOpen = RC.brake !== "all" || RC.frame !== "all" || !RC.hold;
-    let h = pageHead("내게 맞는 자전거 찾기", "키·예산·용도 3단계로");
-
-    // 1) 주행 목적
-    h += '<div class="card find-step"><div class="step-head"><span class="step-no">1</span><b>주행 목적</b><span class="step-val">' + esc(purpose.label) + "</span></div>" +
-      '<div class="chips mt10" id="fpPurpose">' + FIND_PURPOSES.map(function (x) {
-        return '<button class="chip' + (RC.purpose === x.id ? " active" : "") + '" data-fp="' + x.id + '">' + esc(x.label) + "</button>";
-      }).join("") + "</div>" +
-      '<div class="tiny muted mt8">' + esc(purpose.hint) + "</div></div>";
-
-    // 2) 키 → 프레임·휠 자동 계산
-    h += '<div class="card find-step"><div class="step-head"><span class="step-no">2</span><b>키</b><span class="step-val" id="fhVal">' + RC.height + "cm</span></div>" +
-      '<input id="fpHeight" type="range" min="110" max="195" step="1" value="' + RC.height + '" aria-label="키">' +
-      '<div class="tiny muted flex between mt4"><span>110cm</span><span>195cm</span></div>' +
-      '<div id="fitBox" class="mt10">' + fitBoxHTML(advice) + "</div></div>";
-
-    // 3) 예산
-    h += '<div class="card find-step"><div class="step-head"><span class="step-no">3</span><b>예산</b><span class="step-val">' + esc(budget.label) + "</span></div>" +
-      '<div class="chips mt10" id="fpBudget">' + FIND_BUDGETS.map(function (x) {
-        return '<button class="chip' + (RC.budget === x.id ? " active" : "") + '" data-fbgt="' + x.id + '">' + esc(x.label) + "</button>";
-      }).join("") + "</div></div>";
-
-    // 4) 세부 조건 (선택)
-    h += '<details class="acc find-adv"' + (advOpen ? " open" : "") + "><summary><span class=\"idx\">4</span><span class=\"t\"><strong>세부 조건 (선택)</strong><span>브레이크 · 프레임 재질</span></span><span class=\"chev\">" + ic("back") + "</span></summary>" +
-      '<div class="acc-body"><div class="field mt12"><span class="field-label">브레이크</span><div class="chips" id="fpBrake">' +
-      FIND_BRAKES.map(function (x) {
-        return '<button class="chip' + (RC.brake === x.id ? " active" : "") + '" data-fbr="' + x.id + '">' + esc(x.label) + "</button>";
-      }).join("") + "</div></div>" +
-      '<div class="field" style="margin-bottom:0"><span class="field-label">프레임 재질</span><div class="chips" id="fpFrame">' +
-      FIND_FRAMES.map(function (x) {
-        return '<button class="chip' + (RC.frame === x.id ? " active" : "") + '" data-ffr="' + x.id + '">' + esc(x.label) + "</button>";
-      }).join("") + "</div></div></div></details>";
-
-    // 결과
-    h += '<div class="section"><div class="section-head"><h2>추천 결과</h2></div>' +
-      '<div id="findResults">' + findResultsHTML() + "</div>" +
-      '<div id="findCmp">' + findCmpBarHTML() + "</div>" +
-      '<div class="note info mt12">' + ic("shield") + "<div>사이즈와 판매 가능 여부는 매일 달라집니다. 마음에 드는 모델은 <b>문의·예약</b>으로 남겨주시면 매장에서 실물과 사이즈를 확인해 드립니다.</div></div>" +
-      "</div>";
-    return h;
-  }
-
-  function resetFinder() {
-    RC.purpose = "commute";
-    RC.height = 173;
-    RC.budget = "all";
-    RC.brake = "all";
-    RC.frame = "all";
-    RC.hold = true;
-  }
-
-  function bindRecommend() {
-    bindCommon();
-    const pp = $("#fpPurpose");
-    if (pp) pp.addEventListener("click", function (e) {
-      const b = e.target.closest("[data-fp]");
-      if (!b) return;
-      RC.purpose = b.getAttribute("data-fp");
-      render();
-    });
-    const pb = $("#fpBudget");
-    if (pb) pb.addEventListener("click", function (e) {
-      const b = e.target.closest("[data-fbgt]");
-      if (!b) return;
-      RC.budget = b.getAttribute("data-fbgt");
-      render();
-    });
-    const br = $("#fpBrake");
-    if (br) br.addEventListener("click", function (e) {
-      const b = e.target.closest("[data-fbr]");
-      if (!b) return;
-      RC.brake = b.getAttribute("data-fbr");
-      render();
-    });
-    const fr = $("#fpFrame");
-    if (fr) fr.addEventListener("click", function (e) {
-      const b = e.target.closest("[data-ffr]");
-      if (!b) return;
-      RC.frame = b.getAttribute("data-ffr");
-      render();
-    });
-    const ho = $("#fpHold");
-    if (ho) ho.addEventListener("click", function (e) {
-      const b = e.target.closest("[data-fh]");
-      if (!b) return;
-      RC.hold = b.getAttribute("data-fh") === "1";
-      render();
-    });
-    const hr = $("#fpHeight");
-    if (hr) {
-      hr.style.setProperty("--p", ((RC.height - 110) / 85 * 100) + "%");
-      hr.addEventListener("input", function () {
-        RC.height = Number(hr.value);
-        hr.style.setProperty("--p", ((RC.height - 110) / 85 * 100) + "%");
-        const v = $("#fhVal");
-        if (v) v.textContent = RC.height + "cm";
-        const fb = $("#fitBox");
-        if (fb) fb.innerHTML = fitBoxHTML(sizeAdvice(RC.height, findPurpose().fit));
-        const out = $("#findResults");
-        if (out) out.innerHTML = findResultsHTML();
-        const cmp = $("#findCmp");
-        if (cmp) cmp.innerHTML = findCmpBarHTML();
-      });
-    }
-  }
-
   /* ---------------- 화면: 업그레이드 ---------------- */
   function pageUpgrade() {
     const fam = (sel) => DRIVE_FAMILIES.map((f) => '<option value="' + f.id + '"' + (sel === f.id ? " selected" : "") + ">" + esc(f.label) + "</option>").join("");
@@ -3011,6 +3341,7 @@
     groupset: { render: pageGroupset, bind: bindGroupset },
     compare: { render: pageCompare, bind: bindCompare },
     recommend: { render: pageRecommend, bind: bindRecommend },
+    finder: { render: pageRecommend, bind: bindRecommend },
     inquiry: { render: pageInquiry, bind: bindInquiry },
     upgrade: { render: pageUpgrade, bind: bindUpgrade },
     weather: { render: pageWeather, bind: bindWeather },
@@ -3038,8 +3369,8 @@
 
     // 옛 즐겨찾기·링크(#/f/stock)로 들어와도 전체 재고 대신 자전거 찾기로 보냅니다.
     if (parts[0] === "f" && (parts[1] || "").split("?")[0] === "stock") {
-      parts[1] = "recommend";
-      try { history.replaceState(null, "", "#/f/recommend"); } catch (e) {}
+      parts[1] = "finder";
+      try { history.replaceState(null, "", "#/f/finder"); } catch (e) {}
     }
 
     if (parts[0] === "welcome") {
@@ -3059,7 +3390,7 @@
       const f = FEATURES[fkey];
       html = f.render();
       bindFn = f.bind;
-      tabKey = { recommend: "find", pressure: "care", check: "care", guide: "care", manual: "care", store: "store", contact: "store", inquiry: "store", booking: "store" }[fkey] || "";
+      tabKey = { recommend: "find", finder: "find", pressure: "care", check: "care", guide: "care", manual: "care", store: "store", contact: "store", inquiry: "store", booking: "store" }[fkey] || "";
     } else if (parts[0] === "tab" && TABS[parts[1]]) {
       html = TABS[parts[1]]();
       tabKey = parts[1] === "store" ? "store" : "care";
@@ -3082,7 +3413,7 @@
     document.title = parts[0] === "welcome" ? "간편 등록 · YMBike" : (fkey ? (FEATURE_TITLES[fkey] || "YMBike") + " · YMBike" : "YMBike — 유명바이크 고객앱");
     if (parts[1] === "weather") { const box = $("#weatherLive"); if (box) loadWeather(); }
   }
-  const FEATURE_TITLES = { check: "점검 알림", pressure: "공기압", brands: "브랜드", groupset: "구동계", compare: "비교", recommend: "자전거 찾기", inquiry: "문의·예약", upgrade: "업그레이드", weather: "라이딩 날씨", store: "매장 위치", contact: "상담", manual: "정비 매뉴얼", guide: "자가점검 가이드", profile: "내 정보", garage: "내 차고", fit: "사이즈·피팅", ride: "GPS 라이딩", booking: "점검 예약" };
+  const FEATURE_TITLES = { check: "점검 알림", pressure: "공기압", brands: "브랜드", groupset: "구동계", compare: "비교", recommend: "자전거 찾기", finder: "자전거 찾기", inquiry: "문의·예약", upgrade: "업그레이드", weather: "라이딩 날씨", store: "매장 위치", contact: "상담", manual: "정비 매뉴얼", guide: "자가점검 가이드", profile: "내 정보", garage: "내 차고", fit: "사이즈·피팅", ride: "GPS 라이딩", booking: "점검 예약" };
 
   /* ---------------- 이벤트 바인딩 ----------------
      [data-act] 는 문서 단위 위임으로 한 번만 연결합니다.
@@ -3346,7 +3677,7 @@
 
   /* ---------------- 시작 ---------------- */
   window.addEventListener("hashchange", render);
-  fetchLiveShop();
+  fetchBoot();
   const bootCode = (String(location.search || "").match(/[?&]code=([^&]+)/) || [])[1];
   if (!location.hash) {
     if (bootCode) location.replace("#/f/garage?code=" + encodeURIComponent(normCode(decodeURIComponent(bootCode))));
