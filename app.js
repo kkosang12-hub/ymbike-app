@@ -1343,18 +1343,31 @@
 
   /* ---------------- 출고 코드 인증 ---------------- */
   const DELIVERY = { code: "", state: "idle", row: null, sheet: false, added: false, err: "" };
+  /* 시트 v3(출고 코드 확인)이 배포되지 않았으면 다시 묻지 않고 코드 형식으로만 확인합니다. */
+  const DELIVERY_API = { supported: null };
 
   function fetchDelivery(code) {
     if (!SHOP_API) return Promise.resolve({ sheet: false, found: false, row: null });
+    if (DELIVERY_API.supported === false) return Promise.resolve({ sheet: false, found: false, row: null });
     const url = SHOP_API + (SHOP_API.indexOf("?") >= 0 ? "&" : "?") +
       "action=delivery&code=" + encodeURIComponent(code) + "&t=" + Date.now();
-    return fetch(url, { method: "GET", cache: "no-store" })
+    let ctl = null, timer = 0;
+    const opts = { method: "GET", cache: "no-store" };
+    try {
+      ctl = new AbortController();
+      opts.signal = ctl.signal;
+      timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 5000);
+    } catch (e) { ctl = null; }
+    return fetch(url, opts)
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        const row = (d && d.ok && d.delivery) || null;
+        clearTimeout(timer);
+        if (!d || !("delivery" in d)) { DELIVERY_API.supported = false; return { sheet: false, found: false, row: null }; }
+        DELIVERY_API.supported = true;
+        const row = (d.ok && d.delivery) || null;
         return { sheet: true, found: !!row, row: row };
       })
-      .catch(function () { return { sheet: false, found: false, row: null }; });
+      .catch(function () { clearTimeout(timer); return { sheet: false, found: false, row: null }; });
   }
 
   function postDeliveryActivate(b) {
