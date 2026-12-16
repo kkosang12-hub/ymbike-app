@@ -1402,17 +1402,19 @@
     const c = normCode(code);
     if (!codeOK(c)) { DELIVERY.state = "bad"; DELIVERY.code = c; DELIVERY.err = "코드 형식이 맞지 않습니다 (예: YM-2612-001)."; return; }
     if (bikeByCode(c)) {
-      if (DELIVERY.code !== c || DELIVERY.state === "idle") { DELIVERY.code = c; DELIVERY.state = "have"; }
+      if (DELIVERY.code !== c || DELIVERY.state !== "have") { DELIVERY.code = c; DELIVERY.state = "have"; render(); }
       return;
     }
     if (DELIVERY.code === c && DELIVERY.state !== "bad") return;
     DELIVERY.code = c;
-    DELIVERY.state = "check";
     DELIVERY.row = null;
+    /* 형식 확인은 즉시 보여주고, 시트 확인 결과가 오면 그때 올려줍니다. */
+    DELIVERY.state = "wait";
+    render();
     fetchDelivery(c).then(function (res) {
       DELIVERY.sheet = res.sheet;
       DELIVERY.row = res.row;
-      DELIVERY.state = res.found ? "ok" : "wait";
+      if (res.found) DELIVERY.state = "ok";
       const row = res.row || {};
       const hasModel = !!(row.model || row.serial);
       if (hasModel && !bikeByCode(c) && !DELIVERY.added) {
