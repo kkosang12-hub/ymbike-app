@@ -90,7 +90,11 @@
     hybrid: '<circle cx="7" cy="16" r="3.5"/><circle cx="17" cy="16" r="3.5"/><path d="M7 16l3-5h4l3 5M10 8h4"/>',
     fold: '<circle cx="7" cy="16" r="3"/><circle cx="17" cy="16" r="3"/><path d="M7 16l2.5-4.5L13 14l2-3M12 7h4"/>',
     wallet: '<rect x="3.5" y="6" width="17" height="12" rx="2.5"/><path d="M3.5 10h17M16 14h2"/>',
-    shield: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/>'
+    shield: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/>',
+    qr: '<rect x="3.5" y="3.5" width="6.2" height="6.2" rx="1.4"/><rect x="14.3" y="3.5" width="6.2" height="6.2" rx="1.4"/><rect x="3.5" y="14.3" width="6.2" height="6.2" rx="1.4"/><path d="M14.3 14.3h2.6v2.6h-2.6zM19.5 14.3h1M14.3 20.5h1M18.2 18.2h2.3v2.3"/>',
+    speed: '<circle cx="12" cy="12" r="8.6"/><path d="M12 12l4.6-4.2"/><circle cx="12" cy="12" r="1.3"/><path d="M12 3.4v1.8M20.6 12h-1.8M3.4 12h1.8"/>',
+    tool: '<path d="M14.6 6.2a3.6 3.6 0 0 0 4.7 4.7l-8 8-2.3.6.6-2.3z"/><path d="M4 20h5"/>',
+    stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>'
   };
   function ic(name, size) {
     return '<svg viewBox="0 0 24 24" aria-hidden="true"' + (size ? ' style="width:' + size + 'px;height:' + size + 'px"' : "") + ">" + (ICONS[name] || "") + "</svg>";
@@ -1155,7 +1159,14 @@
     const c = dueCount();
     const checkCnt = c.over ? c.over + " 지남" : c.soon ? c.soon + " 곧" : "";
     const prof = loadProfile();
+    const gb = activeBike();
     return [
+      { t: "내 자전거", items: [
+        { href: "#/f/garage", icon: "qr", t: "내 차고 · 출고 인증", s: gb ? bikeName(gb) + " · 누적 " + fmtKm(gb.km) + "km" : "출고 코드 · 소모품 주기", cnt: gb && gb.verified === "ym" ? "인증" : "" },
+        { href: "#/f/ride", icon: "speed", t: "GPS 라이딩 기록", s: "속도·거리 → 내 차고 누적 km" },
+        { href: "#/f/fit", icon: "tag", t: "사이즈 · 피팅 계산", s: "키·인심 → 프레임·안장 높이" },
+        { href: "#/f/booking", icon: "tool", t: "점검 · 수리 예약", s: "증상 고르고 바로 접수" }
+      ] },
       { t: "핵심 메뉴", items: [
         { href: "#/f/recommend", icon: "route", t: "내게 맞는 자전거 찾기", s: "키·예산·용도로 추천" },
         { href: "#/f/pressure", icon: "gauge", t: "타이어 공기압 계산", s: "폭·총중량·노면으로 PSI" },
@@ -1222,6 +1233,819 @@
     if (e.key === "Escape" || e.key === "Esc") closeDrawer();
   });
 
+  /* ============================================================
+     🚲 내 차고 · 유명바이크 출고 인증
+     · 출고 코드(YM-0000-000) 또는 프레임 QR 스티커 스캔 → 정식 출고 인증
+     · 코드가 없으면 '개인 차고 등록'으로 구분해 표시
+     · 체인 2,000km · 패드 1,500km · 타이어·점검 500km 소모품 주기
+     · 모든 기록은 이 기기(localStorage)에 저장
+     ============================================================ */
+  const GARAGE_KEY = "garage";
+  const FIT_KEY = "fit";
+  const WEAR = [
+    { k: "chain", label: "체인", km: 2000, tip: "오일 · 늘어남" },
+    { k: "pad", label: "브레이크 패드", km: 1500, tip: "패드 마모 · 제동" },
+    { k: "tire", label: "타이어 · 기본점검", km: 500, tip: "공기압 · 마모" }
+  ];
+  const FIT_TYPES = [
+    { id: "road", label: "로드" },
+    { id: "mtb", label: "MTB" },
+    { id: "hybrid", label: "하이브리드" },
+    { id: "mini", label: "미니벨로" }
+  ];
+  const CODE_RE = /^YM-[0-9]{4}-[0-9]{3}$/;
+
+  /* 주소의 ?쿼리 읽기 (#/f/garage?add=1&code=... 형태) */
+  function routeQS() {
+    const raw = String(location.hash || "").replace(/^#\/?/, "");
+    const i = raw.indexOf("?");
+    const out = {};
+    if (i < 0) return out;
+    raw.slice(i + 1).split("&").forEach(function (kv) {
+      if (!kv) return;
+      const p = kv.split("=");
+      const k = decodeURIComponent(p[0] || "");
+      if (k) out[k] = decodeURIComponent((p[1] || "").replace(/\+/g, " "));
+    });
+    return out;
+  }
+  function normCode(v) {
+    return String(v == null ? "" : v).toUpperCase().replace(/\s+/g, "").replace(/[^A-Z0-9-]/g, "");
+  }
+  function codeOK(c) { return CODE_RE.test(normCode(c)); }
+  function urlCode() {
+    const qs = routeQS();
+    if (qs.code) return normCode(qs.code);
+    const m = String(location.search || "").match(/[?&]code=([^&]+)/);
+    return m ? normCode(decodeURIComponent(m[1])) : "";
+  }
+  function fmtKm(v) {
+    const n = Number(v) || 0;
+    if (n >= 100) return Math.round(n).toLocaleString("ko-KR");
+    return (Math.round(n * 10) / 10).toLocaleString("ko-KR");
+  }
+
+  /* ---------------- 저장 ---------------- */
+  function loadGarage() {
+    const g = lsGet(GARAGE_KEY, null);
+    if (!g || typeof g !== "object" || !Array.isArray(g.bikes)) return { bikes: [], activeId: "" };
+    return g;
+  }
+  function saveGarage(g) { lsSet(GARAGE_KEY, g); }
+  function garageBikes() { return loadGarage().bikes; }
+  function bikeByGId(id) {
+    return garageBikes().filter(function (b) { return b.id === id; })[0] || null;
+  }
+  function activeBike() {
+    const g = loadGarage();
+    if (!g.bikes.length) return null;
+    return bikeByGId(g.activeId) || g.bikes[0];
+  }
+  function blankBike() {
+    return {
+      id: uid(), code: "", verified: "self", sheet: false,
+      brand: "", model: "", serial: "", tire: "", size: "", saddle: "",
+      purchase: todayISO(), km: 0, wear: { chain: 0, pad: 0, tire: 0 },
+      checkup: "미사용", rides: [], at: new Date().toISOString()
+    };
+  }
+  function saveBike(b) {
+    const g = loadGarage();
+    b.at = new Date().toISOString();
+    const ids = g.bikes.map(function (x) { return x.id; });
+    const i = ids.indexOf(b.id);
+    if (i >= 0) g.bikes[i] = b; else g.bikes.push(b);
+    g.activeId = b.id;
+    saveGarage(g);
+  }
+  function deleteBikeG(id) {
+    const g = loadGarage();
+    g.bikes = g.bikes.filter(function (b) { return b.id !== id; });
+    if (g.activeId === id) g.activeId = g.bikes[0] ? g.bikes[0].id : "";
+    saveGarage(g);
+  }
+  function bikeName(b) { return [b.brand, b.model].filter(Boolean).join(" ") || "내 자전거"; }
+
+  /* ---------------- 소모품 주기 ---------------- */
+  function wearState(b, item) {
+    const w = b.wear || {};
+    const base = Number(w[item.k] || 0);
+    const km = Number(b.km || 0);
+    const used = Math.max(0, km - base);
+    const pct = Math.min(100, Math.round((used / item.km) * 100));
+    return { used: used, pct: pct, left: Math.max(0, item.km - used), over: used >= item.km, soon: used >= item.km * 0.8 };
+  }
+  function worstWear(b) {
+    return WEAR.map(function (it) { return { it: it, st: wearState(b, it) }; })
+      .sort(function (x, y) { return y.st.pct - x.st.pct; })[0];
+  }
+
+  /* ---------------- 출고 코드 인증 ---------------- */
+  const DELIVERY = { code: "", state: "idle", row: null, sheet: false, added: false, err: "" };
+
+  function fetchDelivery(code) {
+    if (!SHOP_API) return Promise.resolve({ sheet: false, found: false, row: null });
+    const url = SHOP_API + (SHOP_API.indexOf("?") >= 0 ? "&" : "?") +
+      "action=delivery&code=" + encodeURIComponent(code) + "&t=" + Date.now();
+    return fetch(url, { method: "GET", cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        const row = (d && d.ok && d.delivery) || null;
+        return { sheet: true, found: !!row, row: row };
+      })
+      .catch(function () { return { sheet: false, found: false, row: null }; });
+  }
+
+  function postDeliveryActivate(b) {
+    if (!SHOP_API) return Promise.resolve(false);
+    const p = loadProfile() || {};
+    const body = {
+      type: "delivery_activate",
+      "출고코드": b.code || "",
+      "고객명": p.name || p.nick || "",
+      "연락처": p.phone || "",
+      "모델명": [b.brand, b.model].filter(Boolean).join(" "),
+      "차대번호": b.serial || "",
+      "출고일": b.purchase || "",
+      "메모": "앱 출고 인증"
+    };
+    return fetch(SHOP_API, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(body)
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { return !!(d && d.ok); })
+      .catch(function () { return false; });
+  }
+
+  function bikeByCode(code) {
+    return garageBikes().filter(function (b) { return b.code === code; })[0] || null;
+  }
+
+  /* QR 스티커를 찍고 들어온 경우: 코드 확인 → 시트에 정보가 있으면 바로 등록 */
+  function runDeliveryVerify(code) {
+    const c = normCode(code);
+    if (!codeOK(c)) { DELIVERY.state = "bad"; DELIVERY.code = c; DELIVERY.err = "코드 형식이 맞지 않습니다 (예: YM-2612-001)."; return; }
+    if (DELIVERY.code === c && DELIVERY.state !== "bad") return;
+    DELIVERY.code = c;
+    DELIVERY.state = "check";
+    DELIVERY.row = null;
+    fetchDelivery(c).then(function (res) {
+      DELIVERY.sheet = res.sheet;
+      DELIVERY.row = res.row;
+      DELIVERY.state = res.found ? "ok" : "wait";
+      const row = res.row || {};
+      const hasModel = !!(row.model || row.serial);
+      if (hasModel && !bikeByCode(c) && !DELIVERY.added) {
+        const b = blankBike();
+        b.code = c;
+        b.verified = "ym";
+        b.sheet = true;
+        b.model = row.model || "";
+        b.serial = row.serial || "";
+        b.tire = row.tire || "";
+        b.purchase = row.deliveredAt || todayISO();
+        b.checkup = row.checkup || "미사용";
+        saveBike(b);
+        DELIVERY.added = true;
+        DELIVERY.state = "added";
+        postDeliveryActivate(b);
+        toast("유명바이크 출고 인증 완료! 내 차고에 담았습니다.");
+      }
+      render();
+    });
+  }
+
+  /* ---------------- 화면: 내 차고 ---------------- */
+  function certBadge(b) {
+    if (b.verified === "ym") {
+      return '<span class="cert ym">' + ic("shield") + "유명바이크 정식 출고 인증</span>";
+    }
+    return '<span class="cert self">개인 차고 등록</span>';
+  }
+  function wearBarsHTML(b) {
+    return '<div class="wear">' + WEAR.map(function (it) {
+      const st = wearState(b, it);
+      const cls = st.over ? "danger" : st.soon ? "warn" : "";
+      const label = st.over ? "교체 시기" : Math.round(st.left) + "km 남음";
+      return '<div class="wear-row"><div class="wear-top"><b>' + esc(it.label) + "</b><small" + (st.over ? ' class="hot"' : "") + ">" + label + "</small></div>" +
+        '<div class="bar ' + cls + '"><i style="width:' + st.pct + '%"></i></div></div>';
+    }).join("") + "</div>";
+  }
+  function bikeCardHTML(b) {
+    const meta = [
+      b.serial ? "차대 " + b.serial : "",
+      b.tire ? "타이어 " + b.tire : "",
+      b.purchase ? "출고 " + fmtDate(b.purchase) : ""
+    ].filter(Boolean).join(" · ");
+    const pills = [
+      b.size ? "프레임 " + b.size : "",
+      b.saddle ? "안장 " + b.saddle : ""
+    ].filter(Boolean).map(function (t) { return '<span class="gpill">' + esc(t) + "</span>"; }).join("");
+    return '<div class="gcard">' +
+      '<div class="gcard-head"><div><div class="gcard-name">' + esc(bikeName(b)) + "</div>" +
+        (meta ? '<div class="gcard-meta">' + esc(meta) + "</div>" : "") + "</div>" + certBadge(b) + "</div>" +
+      '<div class="gcard-km"><div><b>' + fmtKm(b.km) + '</b><small>km 누적</small></div>' +
+        (b.verified === "ym" ? '<span class="gpill warm">무상 초기점검 ' + esc(b.checkup || "미사용") + "</span>" : "") + pills + "</div>" +
+      wearBarsHTML(b) +
+      '<div class="gact">' +
+        '<a class="btn btn-dark btn-sm" href="#/f/ride?bike=' + esc(b.id) + '">' + ic("speed") + "라이딩 기록</a>" +
+        '<a class="btn btn-lime btn-sm" href="#/f/booking?bike=' + esc(b.id) + '">' + ic("tool") + "점검 예약</a>" +
+        '<button class="btn btn-light btn-sm" type="button" data-act="gb-edit" data-id="' + esc(b.id) + '">수정</button>' +
+      "</div>" +
+      '<div class="gact-sub">' +
+        WEAR.map(function (it) {
+          return '<button class="linkbtn" type="button" data-act="gb-wear" data-id="' + esc(b.id) + '" data-w="' + it.k + '">' + esc(it.label) + " 완료</button>";
+        }).join("") +
+        '<button class="linkbtn danger" type="button" data-act="gb-del" data-id="' + esc(b.id) + '">차고에서 삭제</button>' +
+      "</div></div>";
+  }
+  function deliveryPanelHTML() {
+    if (DELIVERY.state === "idle") return "";
+    if (DELIVERY.state === "check") {
+      return '<div class="dcard"><div class="flex center gap10"><span class="spin"></span><div><b>출고 코드 확인 중…</b><div class="tiny muted">' + esc(DELIVERY.code) + "</div></div></div></div>";
+    }
+    if (DELIVERY.state === "bad") {
+      return '<div class="dcard warn"><b>코드를 다시 확인해 주세요</b><div class="small mt4">' + esc(DELIVERY.err) +
+        '</div><div class="tiny muted mt4">스티커 예: YM-2612-001 (YM-연월-번호)</div></div>';
+    }
+    const row = DELIVERY.row || {};
+    const isNew = DELIVERY.state === "ok" || (DELIVERY.row && (DELIVERY.row.model || DELIVERY.row.serial));
+    const lines = [
+      row.model ? ["모델", row.model] : null,
+      row.serial ? ["차대번호", row.serial] : null,
+      row.deliveredAt ? ["출고일", row.deliveredAt] : null,
+      row.checkup ? ["무상점검", row.checkup] : null
+    ].filter(Boolean);
+    return '<div class="dcard ok">' +
+      '<div class="dcard-badge">' + ic("shield") + "유명바이크 정식 출고 인증</div>" +
+      '<div class="dcard-code">' + esc(DELIVERY.code) + "</div>" +
+      '<div class="small">' + (DELIVERY.state === "ok"
+        ? "매장 출고 기록에서 확인된 코드입니다." + (lines.length ? "" : " 모델·차대번호를 넣으면 무상 초기점검까지 관리됩니다.")
+        : "매장에서 발급한 코드 형식이 확인됐습니다. 모델·차대번호를 넣어 내 차고에 담아주세요.") + "</div>" +
+      (lines.length ? '<div class="mt10">' + lines.map(function (r) {
+        return '<div class="kv"><span class="k">' + esc(r[0]) + '</span><span class="v">' + esc(r[1]) + "</span></div>";
+      }).join("") + "</div>" : "") +
+      '<a class="btn btn-dark btn-block btn-sm mt12" href="#/f/garage?add=1&code=' + encodeURIComponent(DELIVERY.code) + '">내 차고에 등록</a>' +
+      "</div>";
+  }
+  function garageEmptyHTML() {
+    return '<div class="dcard plain">' +
+      '<div class="dcard-badge">' + ic("qr") + "출고 코드 · QR로 인증</div>" +
+      '<div class="small mt6">유명바이크에서 출고한 자전거의 프레임 스티커를 스캔하거나 코드를 입력하세요. <b>정식 출고 인증</b>과 <b>무상 초기점검</b>이 함께 열립니다.</div>' +
+      '<div class="row mt10"><input id="gcode" type="text" placeholder="YM-2612-001" autocapitalize="characters" autocomplete="off" inputmode="text">' +
+      '<button class="btn btn-dark" type="button" data-act="gb-verify" style="flex:none">인증</button></div>' +
+      '<button class="btn btn-light btn-block btn-sm mt8" type="button" data-act="gb-new">코드 없이 내 자전거 등록</button>' +
+      "</div>";
+  }
+  function pageGarage() {
+    const bikes = garageBikes();
+    let h = pageHead("내 차고", "출고 인증 · 소모품 주기 · 누적 주행", "garage");
+    h += deliveryPanelHTML();
+    const showPanel = ["check", "bad", "ok", "wait"].indexOf(DELIVERY.state) >= 0;
+    if (!bikes.length) {
+      if (!showPanel) h += garageEmptyHTML();
+      h += '<div class="note info mt12">' + ic("shield") + "<div>출고 코드는 <b>유명바이크에서 판매한 자전거</b>에만 붙어 있습니다. 다른 매장에서 산 자전거는 <b>개인 차고</b>로 등록해 소모품 주기와 주행거리를 똑같이 관리할 수 있습니다.</div></div>";
+      return h;
+    }
+    if (!showPanel) {
+      h += '<button class="btn btn-light btn-block btn-sm mt0" type="button" data-act="gb-new">' + ic("plus") + "자전거 추가 · 출고 코드 등록</button>";
+    }
+    h += '<div class="mt12">' + bikes.map(bikeCardHTML).join("") + "</div>";
+    h += '<div class="note info mt12">' + ic("gauge") + "<div>소모품 주기는 <b>내가 입력한 누적 주행</b> 기준입니다. 라이딩 기록을 저장하거나 계기판 값을 넣으면 자동으로 다시 계산됩니다.</div></div>";
+    return h;
+  }
+
+  /* ---------------- 화면: 차고 등록 · 수정 ---------------- */
+  function pageGarageForm() {
+    const qs = routeQS();
+    const b = qs.edit ? bikeByGId(qs.edit) : null;
+    const isEdit = !!b;
+    const code = normCode(qs.code || (b ? b.code : ""));
+    const inVal = function (v) { return esc(v == null ? "" : v); };
+    let h = pageHead(isEdit ? "내 자전거 수정" : "내 차고에 등록", isEdit ? bikeName(b) : "출고 코드가 있으면 인증까지 한 번에", "garage");
+    h += '<input type="hidden" id="gbId" value="' + inVal(b ? b.id : "") + '">';
+    h += '<div class="card">';
+    h += '<div class="field"><label>출고 코드 <span class="thin muted">(선택)</span></label>' +
+      '<div class="row"><input id="gbCode" type="text" placeholder="YM-2612-001" autocapitalize="characters" autocomplete="off" value="' + inVal(code) + '">' +
+      '<button class="btn btn-dark" type="button" data-act="gb-check" style="flex:none">확인</button></div>' +
+      '<div class="tiny muted mt6" id="gbCodeMsg">' + (b && b.verified === "ym"
+        ? "✅ 유명바이크 정식 출고 인증된 자전거입니다."
+        : "프레임 스티커의 코드를 넣고 <b>확인</b>을 누르면 정식 출고 인증으로 등록됩니다.") + "</div></div>";
+    h += '<div class="row"><div class="field"><label>브랜드</label><input id="gbBrand" type="text" maxlength="20" placeholder="예: 삼천리" value="' + inVal(b ? b.brand : "") + '"></div>' +
+      '<div class="field"><label>모델명 <b class="req">*</b></label><input id="gbModel" type="text" maxlength="40" placeholder="예: 아팔란치아 R16" value="' + inVal(b ? b.model : "") + '"></div></div>';
+    h += '<div class="field"><label>차대번호 <span class="thin muted">(프레임 아래)</span></label><input id="gbSerial" type="text" maxlength="30" placeholder="예: WTU1234567890" autocapitalize="characters" value="' + inVal(b ? b.serial : "") + '"></div>';
+    h += '<div class="row"><div class="field"><label>타이어</label><input id="gbTire" type="text" maxlength="16" placeholder="예: 700x28c" value="' + inVal(b ? b.tire : "") + '"></div>' +
+      '<div class="field"><label>' + (code ? "출고일" : "구매일") + '</label><input id="gbPurchase" type="date" value="' + inVal(b ? b.purchase : todayISO()) + '"></div></div>';
+    h += '<div class="row"><div class="field"><label>프레임 사이즈</label><input id="gbSize" type="text" maxlength="16" placeholder="예: M (52cm)" value="' + inVal(b ? b.size : (qs.size || "")) + '"></div>' +
+      '<div class="field"><label>안장 높이</label><input id="gbSaddle" type="text" maxlength="16" placeholder="예: 70.5cm" value="' + inVal(b ? b.saddle : (qs.saddle || "")) + '"></div></div>';
+    h += '<div class="field" style="margin-bottom:0"><label>지금까지 누적 주행 (km)</label><input id="gbKm" type="number" min="0" step="0.1" inputmode="decimal" value="' + inVal(b ? b.km : (qs.km || 0)) + '">' +
+      '<div class="tiny muted mt6">계기판(사이클컴퓨터) 값이 없으면 0으로 두세요. 라이딩 기록을 쓰면 자동으로 쌓입니다.</div></div>';
+    h += "</div>";
+    h += '<label class="chk-line mt12"><input type="checkbox" id="gbActivate" checked><span>매장 출고 기록에 등록 <span class="thin muted">(무상 초기점검 확인용 · 코드가 있을 때만)</span></span></label>';
+    h += '<button class="btn btn-lime btn-block mt12" type="button" data-act="gb-save">' + ic("check") + (isEdit ? "저장하기" : "내 차고에 등록") + "</button>";
+    h += '<a class="btn btn-light btn-block btn-sm mt8" href="#/f/garage">취소</a>';
+    h += '<div class="note mt12">' + ic("shield") + "<div>" + (code
+      ? "출고 인증 기록(코드·모델·차대번호)은 매장 시트의 <b>출고등록</b>에 남겨 무상 초기점검 확인에 쓰입니다. 이름·연락처는 내 정보에 저장된 값만 쓰고 앱 화면에는 공개하지 않습니다."
+      : "적은 내용은 <b>이 휴대폰에만</b> 저장됩니다. 코드 없이 등록한 자전거는 '개인 차고 등록'으로 표시됩니다.") + "</div></div>";
+    return h;
+  }
+
+  function saveGarageForm() {
+    const val = function (sel) { const el = $(sel); return el ? String(el.value || "").trim() : ""; };
+    const id = val("#gbId");
+    const b = (id ? bikeByGId(id) : null) || blankBike();
+    const isNew = !id;
+    const code = normCode(val("#gbCode"));
+    if (!val("#gbModel")) { toast("모델명을 적어주세요."); return; }
+    if (code && !codeOK(code)) { toast("출고 코드 형식이 올바르지 않습니다 (예: YM-2612-001)."); return; }
+    b.model = val("#gbModel");
+    b.brand = val("#gbBrand");
+    b.serial = val("#gbSerial").toUpperCase();
+    b.tire = val("#gbTire");
+    b.purchase = val("#gbPurchase") || todayISO();
+    b.size = val("#gbSize");
+    b.saddle = val("#gbSaddle");
+    b.km = Math.max(0, Number(val("#gbKm")) || 0);
+    const wasVerified = b.verified === "ym";
+    b.code = code;
+    if (code) {
+      b.verified = "ym";
+      if (!wasVerified) b.checkup = b.checkup || "미사용";
+    } else if (!wasVerified) {
+      b.verified = "self";
+    }
+    if (!b.wear) b.wear = { chain: 0, pad: 0, tire: 0 };
+    if (isNew && b.km > 0) b.wear = { chain: b.km, pad: b.km, tire: b.km };
+    saveBike(b);
+    DELIVERY.code = "";
+    DELIVERY.state = "idle";
+    DELIVERY.added = false;
+    const done = function () {
+      toast(code ? "출고 인증을 내 차고에 담았습니다." : "내 차고에 등록했습니다.");
+      if (String(location.hash).indexOf("#/f/garage?") === 0) location.hash = "#/f/garage";
+      else render();
+    };
+    const agree = $("#gbActivate");
+    if (code && SHOP_API && (!agree || agree.checked)) postDeliveryActivate(b).then(done).catch(done);
+    else done();
+  }
+
+  /* ---------------- 화면: 프레임 사이즈 · 안장높이 ---------------- */
+  function loadFit() {
+    const f = lsGet(FIT_KEY, null);
+    if (!f || typeof f !== "object") return { h: 173, inseam: "", type: "road" };
+    return { h: Number(f.h) || 173, inseam: f.inseam || "", type: f.type || "road" };
+  }
+  const FIT = loadFit();
+
+  function fitCalc() {
+    const type = FIT.type || "road";
+    const h = Math.max(120, Math.min(215, Number(FIT.h) || 173));
+    const given = Number(FIT.inseam) || 0;
+    const inseam = given > 0 ? given : Math.round(h * 0.465 * 10) / 10;
+    const est = !(given > 0);
+    const saddle = Math.round(inseam * 0.883 * 10) / 10;
+    let frame = "", letter = "", inch = "", note = "", extra = "";
+    if (type === "road") {
+      const cm = Math.round(inseam * 0.65);
+      letter = cm >= 58 ? "XL" : cm >= 55 ? "L" : cm >= 52 ? "M" : cm >= 48 ? "S" : "XS";
+      frame = cm + "cm";
+      inch = (Math.round((cm / 2.54) * 10) / 10) + "인치";
+      extra = "핸들바는 안장보다 3~5cm 낮게";
+      note = "요즘 로드는 리치·스택으로 고르지만, 클래식 기준으로는 이 사이즈가 출발점입니다.";
+    } else if (type === "mtb") {
+      const table = [[160, 13.5, "XS"], [165, 15, "S"], [172, 16.5, "M"], [180, 18.5, "L"], [999, 20, "XL"]];
+      const row = table.filter(function (r) { return h < r[0]; })[0] || table[table.length - 1];
+      frame = row[1] + "인치";
+      letter = row[2];
+      inch = row[1] + "인치";
+      extra = "스템 50~70mm · 핸들바는 안장과 비슷하게";
+      note = "MTB는 안장에 앉았을 때 발이 땅에 닿는지(스탠드오버)를 꼭 확인하세요.";
+    } else if (type === "hybrid") {
+      const table = [[158, 15, "S"], [168, 17, "M"], [178, 19, "L"], [999, 21, "XL"]];
+      const row = table.filter(function (r) { return h < r[0]; })[0] || table[table.length - 1];
+      frame = row[1] + "인치 (" + Math.round(row[1] * 2.54) + "cm)";
+      letter = row[2];
+      inch = row[1] + "인치";
+      extra = "핸들바는 안장보다 0~3cm 높게 (편한 자세)";
+      note = "하이브리드·생활차는 조금 작게 타는 편이 정차할 때 편합니다.";
+    } else {
+      frame = "원 사이즈 (20인치 휠)";
+      letter = "ONE";
+      inch = "20인치";
+      extra = "안장~핸들 높이 차이를 작게";
+      note = "미니벨로는 대부분 한 사이즈입니다. 안장 높이와 핸들 높이로 자세를 맞춥니다.";
+    }
+    return { h: h, inseam: inseam, est: est, saddle: saddle, frame: frame, letter: letter, inch: inch, note: note, extra: extra, type: type };
+  }
+  function fitResultHTML() {
+    const c = fitCalc();
+    return '<div class="stat-grid">' +
+        '<div class="stat lime"><div class="k">프레임 사이즈</div><div class="v">' + esc(c.letter) + '</div><div class="x">' + esc(c.frame) + "</div></div>" +
+        '<div class="stat"><div class="k">안장 높이 (BB~안장)</div><div class="v">' + c.saddle + '<small>cm</small></div><div class="x">인심 × 0.883</div></div>' +
+      "</div>" +
+      '<div class="kv mt12"><span class="k">인심(다리 안쪽 길이)</span><span class="v">' + c.inseam + "cm" + (c.est ? " (키로 추정)" : "") + "</span></div>" +
+      '<div class="kv"><span class="k">참고</span><span class="v">' + esc(c.extra) + "</span></div>" +
+      '<div class="note info mt12">' + ic("bike") + "<div>" + esc(c.note) + "</div></div>";
+  }
+  function pageFit() {
+    let h = pageHead("사이즈 · 피팅 계산기", "키·인심으로 프레임 사이즈와 안장 높이", "fit");
+    h += '<div class="card"><div class="field"><span class="field-label">키<span class="val" id="fhVal">' + FIT.h + "cm</span></span>" +
+      '<input id="fhRange" type="range" min="140" max="200" step="1" value="' + FIT.h + '"></div>';
+    h += '<div class="field"><label>인심 <span class="thin muted">(선택 · 다리 안쪽 길이)</span></label>' +
+      '<input id="fInseam" type="number" min="50" max="120" step="0.5" inputmode="decimal" placeholder="모르면 비워두세요 (키로 추정)" value="' + esc(FIT.inseam) + '"></div>';
+    h += '<div class="field" style="margin-bottom:0"><span class="field-label">자전거 종류</span><div class="chips" id="fTypeChips">' +
+      FIT_TYPES.map(function (t) {
+        return '<button class="chip lime' + (FIT.type === t.id ? " active" : "") + '" type="button" data-ftype="' + t.id + '">' + t.label + "</button>";
+      }).join("") + "</div></div></div>";
+    h += '<div class="card mt12" id="fitOut">' + fitResultHTML() + "</div>";
+    h += '<button class="btn btn-lime btn-block mt12" type="button" data-act="fit-save">' + ic("check") + "내 차고 자전거에 저장</button>";
+    h += '<div class="note mt12">' + ic("alert") + "<div>계산값은 일반 기준입니다. 같은 키라도 팔 길이·유연성에 따라 다르니, 매장에서 <b>실측 피팅</b>을 한 번 받으시면 정확합니다.</div></div>";
+    return h;
+  }
+  function bindFit() {
+    const range = $("#fhRange");
+    if (range) {
+      range.style.setProperty("--p", ((Number(range.value) - 140) / 60 * 100) + "%");
+      range.addEventListener("input", function () {
+        FIT.h = Number(range.value);
+        $("#fhVal").textContent = FIT.h + "cm";
+        range.style.setProperty("--p", ((FIT.h - 140) / 60 * 100) + "%");
+        lsSet(FIT_KEY, FIT);
+        $("#fitOut").innerHTML = fitResultHTML();
+      });
+    }
+    const ins = $("#fInseam");
+    if (ins) ins.addEventListener("input", function () {
+      FIT.inseam = ins.value;
+      lsSet(FIT_KEY, FIT);
+      $("#fitOut").innerHTML = fitResultHTML();
+    });
+    const chips = $("#fTypeChips");
+    if (chips) chips.addEventListener("click", function (e) {
+      const b = e.target.closest("[data-ftype]");
+      if (!b) return;
+      FIT.type = b.getAttribute("data-ftype");
+      chips.querySelectorAll(".chip").forEach(function (c) { c.classList.toggle("active", c === b); });
+      lsSet(FIT_KEY, FIT);
+      $("#fitOut").innerHTML = fitResultHTML();
+    });
+  }
+  function saveFitToGarage() {
+    const c = fitCalc();
+    const b = activeBike();
+    if (!b) {
+      location.hash = "#/f/garage?add=1&size=" + encodeURIComponent(c.letter + " · " + c.frame) + "&saddle=" + encodeURIComponent(c.saddle + "cm");
+      toast("자전거 정보를 넣으면 피팅 값도 함께 저장됩니다.");
+      return;
+    }
+    b.size = c.letter + " · " + c.frame;
+    b.saddle = c.saddle + "cm";
+    saveBike(b);
+    toast(bikeName(b) + "에 사이즈·안장 높이를 저장했습니다.");
+  }
+
+  /* ---------------- 화면: GPS 라이딩 기록 ---------------- */
+  const RIDE = { on: false, watch: null, timer: null, t0: 0, dist: 0, last: null, speed: 0, maxSpeed: 0, err: "", saved: null, bikeId: "" };
+
+  function rideBike() {
+    const qs = routeQS();
+    const id = qs.bike || RIDE.bikeId || "";
+    return (id ? bikeByGId(id) : null) || activeBike();
+  }
+  function rideClock(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
+    return hh ? hh + ":" + pad(mm) + ":" + pad(ss) : pad(mm) + ":" + pad(ss);
+  }
+  function haversine(a, b) {
+    const R = 6371000, r = Math.PI / 180;
+    const dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+    const la1 = a.lat * r, la2 = b.lat * r;
+    const h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(la1) * Math.cos(la2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  function pageRide() {
+    const bike = rideBike();
+    const target = bike ? bikeName(bike) : "";
+    let h = pageHead("GPS 라이딩", "속도 · 거리 · 시간을 기록해 차고에 합산", "ride");
+
+    if (RIDE.saved) {
+      const s = RIDE.saved;
+      h += '<div class="dcard ok"><div class="dcard-badge">' + ic("check") + "라이딩 저장 완료</div>" +
+        '<div class="stat-grid mt10">' +
+          '<div class="stat lime"><div class="k">주행 거리</div><div class="v">' + s.km + '<small>km</small></div></div>' +
+          '<div class="stat"><div class="k">시간 · 평균</div><div class="v">' + s.min + '<small>분</small></div><div class="x">평균 ' + s.avg + "km/h</div></div>" +
+        "</div>" +
+        '<div class="small mt10">' + (s.bike ? esc(s.bike) + " 누적 " + fmtKm(s.total) + "km" : "차고에 등록된 자전거가 없어 기록만 남겼습니다.") + "</div>" +
+        '<div class="flex gap6 wrap mt12">' +
+          '<a class="btn btn-dark btn-sm" href="#/f/garage">내 차고</a>' +
+          '<button class="btn btn-light btn-sm" type="button" data-act="ride-reset">한 번 더 타기</button>' +
+        "</div></div>";
+      return h;
+    }
+
+    h += '<div class="ridemeter' + (RIDE.on ? " on" : "") + '">' +
+      '<div class="rm-km"><b id="rSpeed">' + (RIDE.speed || 0).toFixed(1) + '</b><small>km/h</small></div>' +
+      '<div class="rm-sub">현재 속도</div>' +
+      '<div class="rm-grid">' +
+        '<div><b id="rDist">' + (RIDE.dist / 1000).toFixed(2) + '</b><small>km</small><span>거리</span></div>' +
+        '<div><b id="rTime">' + rideClock(RIDE.on ? Date.now() - RIDE.t0 : 0) + '</b><small>시간</small></div>' +
+        '<div><b id="rAvg">' + (RIDE.on && RIDE.dist > 30 && Date.now() > RIDE.t0 ? ((RIDE.dist / 1000) / ((Date.now() - RIDE.t0) / 3600000)).toFixed(1) : "0.0") + '</b><small>km/h</small><span>평균</span></div>' +
+      "</div>" +
+      (RIDE.on
+        ? '<button class="btn btn-danger btn-block mt12" type="button" data-act="ride-stop">' + ic("stop") + "라이딩 종료 · 내 차고에 합산</button>"
+        : '<button class="btn btn-lime btn-block mt12" type="button" data-act="ride-start">' + ic("play") + "라이딩 시작</button>") +
+      '<div class="rm-note" id="rNote">' + (RIDE.err ? esc(RIDE.err) : RIDE.on ? "화면을 켜두면 기록이 이어집니다. 앱을 닫으면 기록이 멈춥니다." : "시작을 누른 뒤 위치 권한을 허용해 주세요.") + "</div>" +
+      "</div>";
+
+    h += '<div class="card mt12"><div class="card-title"><span class="dot"></span>기록 대상</div>' +
+      (bike
+        ? '<div class="kv"><span class="k">내 자전거</span><span class="v">' + esc(target) + "</span></div>" +
+          '<div class="kv"><span class="k">누적 주행</span><span class="v">' + fmtKm(bike.km) + "km</span></div>"
+        : '<div class="small muted mt8">차고에 자전거가 없습니다. 기록은 저장되지만 누적 주행에는 합산되지 않습니다.</div>' +
+          '<a class="btn btn-light btn-block btn-sm mt10" href="#/f/garage?add=1">내 자전거 등록</a>') +
+      "</div>";
+    h += '<div class="note info mt12">' + ic("shield") + "<div>위치는 <b>라이딩을 시작한 동안에만</b> 씁니다. 종료하면 즉시 멈추고, 기록은 이 기기에만 저장됩니다. 전원·화면을 아끼려면 라이딩 전에 배터리를 확인하세요.</div></div>";
+    return h;
+  }
+  function updateRideUI() {
+    const sp = $("#rSpeed"), di = $("#rDist"), tm = $("#rTime"), av = $("#rAvg");
+    if (!sp) return;
+    sp.textContent = (RIDE.speed || 0).toFixed(1);
+    di.textContent = (RIDE.dist / 1000).toFixed(2);
+    const ms = RIDE.on ? Date.now() - RIDE.t0 : 0;
+    tm.textContent = rideClock(ms);
+    const hrs = ms / 3600000;
+    av.textContent = hrs > 0.002 && RIDE.dist > 30 ? ((RIDE.dist / 1000) / hrs).toFixed(1) : "0.0";
+  }
+  function startRide() {
+    if (RIDE.on) return;
+    if (!navigator.geolocation) { toast("이 브라우저에서는 위치 기능을 쓸 수 없습니다."); return; }
+    const b = rideBike();
+    RIDE.bikeId = b ? b.id : "";
+    RIDE.on = true;
+    RIDE.dist = 0;
+    RIDE.last = null;
+    RIDE.speed = 0;
+    RIDE.maxSpeed = 0;
+    RIDE.err = "";
+    RIDE.t0 = Date.now();
+    render();
+    RIDE.watch = navigator.geolocation.watchPosition(function (pos) {
+      const c = pos.coords;
+      if (c.accuracy && c.accuracy > 60) { RIDE.err = "GPS 정확도가 낮습니다 (" + Math.round(c.accuracy) + "m). 하늘이 트인 곳으로 이동해 주세요."; updateRideUI(); return; }
+      const p = { lat: c.latitude, lon: c.longitude, t: pos.timestamp || Date.now() };
+      if (RIDE.last) {
+        const d = haversine(RIDE.last, p);
+        const dt = Math.max(0.5, (p.t - RIDE.last.t) / 1000);
+        const v = (d / dt) * 3.6;
+        if (d > 3 && v < 90) RIDE.dist += d;
+        if (RIDE.dist > 30) RIDE.speed = typeof c.speed === "number" && c.speed >= 0 ? c.speed * 3.6 : v;
+        else RIDE.speed = v;
+        if (RIDE.speed > RIDE.maxSpeed) RIDE.maxSpeed = RIDE.speed;
+      }
+      RIDE.last = p;
+      RIDE.err = "";
+      updateRideUI();
+    }, function (err) {
+      RIDE.err = err && err.code === 1
+        ? "위치 권한이 꺼져 있습니다. 브라우저 설정에서 이 사이트의 위치를 허용해 주세요."
+        : "위치를 받지 못했습니다. 실외에서 다시 시도해 주세요.";
+      const n = $("#rNote");
+      if (n) n.textContent = RIDE.err;
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    clearInterval(RIDE.timer);
+    RIDE.timer = setInterval(function () {
+      if (RIDE.on) {
+        RIDE.speed = RIDE.last && Date.now() - RIDE.last.t > 8000 ? 0 : RIDE.speed;
+        updateRideUI();
+      }
+    }, 1000);
+  }
+  function stopRide(silent) {
+    if (RIDE.watch != null) {
+      try { navigator.geolocation.clearWatch(RIDE.watch); } catch (e) {}
+    }
+    clearInterval(RIDE.timer);
+    RIDE.watch = null;
+    RIDE.timer = null;
+    const ms = RIDE.on ? Date.now() - RIDE.t0 : 0;
+    const km = Math.round((RIDE.dist / 1000) * 100) / 100;
+    const min = Math.round(ms / 60000);
+    const avg = ms > 0 && RIDE.dist > 0 ? ((km / (ms / 3600000)) || 0).toFixed(1) : "0.0";
+    RIDE.on = false;
+    RIDE.speed = 0;
+    if (km < 0.05) {
+      RIDE.saved = null;
+      RIDE.dist = 0;
+      if (!silent) { toast("기록된 거리가 없습니다. GPS가 잡힌 뒤 다시 시작해 주세요."); render(); }
+      return null;
+    }
+    const b = RIDE.bikeId ? bikeByGId(RIDE.bikeId) : null;
+    if (b) {
+      b.km = Math.round((Number(b.km || 0) + km) * 100) / 100;
+      b.rides = (b.rides || []).concat([{ at: todayISO(), km: km, min: min }]).slice(-30);
+      saveBike(b);
+    }
+    RIDE.saved = { km: km, min: min, avg: avg, bike: b ? bikeName(b) : "", total: b ? b.km : 0 };
+    RIDE.dist = 0;
+    if (!silent) {
+      toast(b ? "라이딩 " + km + "km를 내 차고에 합산했습니다." : "라이딩 " + km + "km를 기록했습니다.");
+      render();
+    }
+    return RIDE.saved;
+  }
+
+  /* ---------------- 화면: 점검·수리 예약 ---------------- */
+  const BOOK = { symptoms: [], sent: null, busy: false };
+  const BOOK_SYMS = ["펑크 · 타이어", "변속 세팅", "브레이크", "초기 무상점검", "전체 오버홀", "휠 · 바퀴", "기타"];
+
+  function pageBooking() {
+    const qs = routeQS();
+    const bike = (qs.bike ? bikeByGId(qs.bike) : null) || activeBike();
+    const prof = loadProfile() || {};
+    const freeCheck = bike && bike.verified === "ym" && bike.checkup !== "완료";
+    let h = pageHead("점검 · 수리 예약", "증상만 고르면 매장으로 바로 접수", "booking");
+
+    if (BOOK.sent) {
+      const s = BOOK.sent;
+      h += '<div class="dcard ok"><div class="dcard-badge">' + ic("check") + "예약 접수 완료</div>" +
+        '<div class="tiny muted mt6">' + esc(s.at) + " · 매장에서 확인 후 연락드립니다.</div>" +
+        '<div class="mt10">' +
+          '<div class="kv"><span class="k">증상</span><span class="v">' + esc(s.syms) + "</span></div>" +
+          '<div class="kv"><span class="k">희망 시간</span><span class="v">' + esc(s.when) + "</span></div>" +
+          '<div class="kv"><span class="k">자전거</span><span class="v">' + esc(s.bike || "-") + "</span></div>" +
+          '<div class="kv"><span class="k">연락처</span><span class="v">' + esc(s.phone) + "</span></div>" +
+        "</div>" +
+        '<div class="flex gap6 wrap mt12">' +
+          (phoneDigits() ? '<a class="btn btn-dark btn-sm" href="tel:' + esc(phoneDigits()) + '">' + ic("phone") + "전화</a>" : "") +
+          '<button class="btn btn-light btn-sm" type="button" data-act="book-reset">새 예약</button>' +
+          '<a class="btn btn-light btn-sm" href="#/f/garage">내 차고</a>' +
+        "</div></div>";
+      return h;
+    }
+
+    h += '<div class="card"><div class="field" style="margin-bottom:10px"><span class="field-label">증상 <span class="thin muted">(여러 개 선택)</span></span>' +
+      '<div class="chips" id="bkSyms">' + BOOK_SYMS.map(function (s) {
+        return '<button class="chip' + (BOOK.symptoms.indexOf(s) >= 0 ? " active" : "") + '" type="button" data-sym="' + esc(s) + '">' + esc(s) + "</button>";
+      }).join("") + "</div></div>";
+    if (freeCheck) {
+      h += '<div class="note ok" style="margin:10px 0 0">' + ic("shield") + "<div><b>무상 초기점검 1회</b>가 남아 있는 출고 인증 자전거입니다. ‘초기 무상점검’을 골라 접수하세요.</div></div>";
+    }
+    h += "</div>";
+
+    h += '<div class="card"><div class="card-title"><span class="dot"></span>희망 시간</div>' +
+      '<div class="row mt10"><div class="field" style="margin-bottom:0"><label>날짜</label><input id="bkDate" type="date" min="' + todayISO() + '" value="' + addDays(todayISO(), 1) + '"></div>' +
+      '<div class="field" style="margin-bottom:0"><label>시간</label><select id="bkTime">' +
+        ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00"].map(function (t) {
+          return '<option value="' + t + '"' + (t === "15:00" ? " selected" : "") + ">" + t + "</option>";
+        }).join("") + "</select></div></div>" +
+      '<div class="tiny muted mt6">영업시간 10:00~19:30 · 목요일 휴무. 매장 상황에 따라 시간을 조정해 연락드립니다.</div></div>';
+
+    h += '<div class="card"><div class="field"><label>자전거</label>' +
+      '<input id="bkBike" type="text" maxlength="60" placeholder="예: 삼천리 아팔란치아 R16" value="' + esc(bike ? bikeName(bike) + (bike.serial ? " (" + bike.serial + ")" : "") : profileBikeLabel(prof)) + '"></div>' +
+      '<div class="row"><div class="field"><label>이름</label><input id="bkName" type="text" maxlength="20" autocomplete="name" placeholder="홍길동" value="' + esc(prof.name || prof.nick || "") + '"></div>' +
+      '<div class="field"><label>연락처</label><input id="bkPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" value="' + esc(prof.phone || "") + '"></div></div>' +
+      '<div class="field" style="margin-bottom:0"><label>추가로 알릴 내용 <span class="thin muted">(선택)</span></label><textarea id="bkMemo" rows="3" placeholder="예: 뒤 변속이 3단에서만 걸립니다. 튜브 여분 있으면 같이 주세요."></textarea></div></div>';
+
+    h += (SHOP_API
+      ? '<button class="btn btn-lime btn-block mt12" type="button" data-act="book-send">' + ic("check") + "예약 접수하기</button>"
+      : '<div class="note">' + ic("alert") + "<div>앱 접수는 준비 중입니다. 아래 전화·문자로 알려주세요.</div></div>") +
+      (phoneDigits() ? '<button class="btn btn-light btn-block mt8" type="button" data-act="book-sms">' + ic("copy") + "적은 내용을 문자로 보내기</button>"
+        + '<a class="btn btn-dark btn-block mt8" href="tel:' + esc(phoneDigits()) + '">' + ic("phone") + esc(STORE_CFG.phone) + " 전화</a>" : "");
+    h += '<div class="note info mt12">' + ic("shield") + "<div>접수 내용은 매장 시트로만 들어가고 앱 화면에는 공개되지 않습니다.</div></div>";
+    return h;
+  }
+  function bindBooking() {
+    const box = $("#bkSyms");
+    if (box) box.addEventListener("click", function (e) {
+      const b = e.target.closest("[data-sym]");
+      if (!b) return;
+      const s = b.getAttribute("data-sym");
+      const i = BOOK.symptoms.indexOf(s);
+      if (i >= 0) BOOK.symptoms.splice(i, 1); else BOOK.symptoms.push(s);
+      b.classList.toggle("active", i < 0);
+    });
+  }
+  function sendBooking() {
+    const val = function (sel) { const el = $(sel); return el ? String(el.value || "").trim() : ""; };
+    const name = val("#bkName"), phone = val("#bkPhone"), memo = val("#bkMemo");
+    const date = val("#bkDate"), time = val("#bkTime"), bikeText = val("#bkBike");
+    if (!BOOK.symptoms.length) { toast("증상을 하나 이상 골라주세요."); return; }
+    if (!name || !phone) { toast("이름과 연락처를 적어주세요."); return; }
+    if (!SHOP_API) { toast("앱 접수는 준비 중입니다. 문자로 보내주세요."); return; }
+    if (BOOK.busy) return;
+    BOOK.busy = true;
+    const payload = {
+      "구분": "정비 예약",
+      "고객명": name,
+      "연락처": phone,
+      "선택모델_항목": (bikeText || "자전거 미지정") + " / " + BOOK.symptoms.join(", "),
+      "내용": "희망 " + (date ? fmtDate(date) + " " + time : time) + (memo ? " · " + memo : "")
+    };
+    const btn = document.querySelector('[data-act="book-send"]');
+    if (btn) { btn.disabled = true; btn.style.opacity = ".6"; }
+    fetch(SHOP_API, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.ok) throw new Error("fail");
+        BOOK.sent = {
+          at: new Date().toLocaleString("ko-KR"),
+          syms: BOOK.symptoms.join(", "),
+          when: (date ? fmtDate(date) : "-") + " " + time,
+          bike: bikeText,
+          phone: phone
+        };
+        BOOK.symptoms = [];
+        BOOK.busy = false;
+        render();
+        toast("예약을 접수했습니다. 매장에서 확인 후 연락드립니다.");
+      })
+      .catch(function () {
+        BOOK.busy = false;
+        if (btn) { btn.disabled = false; btn.style.opacity = ""; }
+        toast("전송에 실패했습니다. 문자·전화로 예약해 주세요.");
+      });
+  }
+  function bookingSms() {
+    const val = function (sel) { const el = $(sel); return el ? String(el.value || "").trim() : ""; };
+    const body = "[유명바이크 정비 예약] " +
+      BOOK.symptoms.join(", ") +
+      " / 희망 " + val("#bkDate") + " " + val("#bkTime") +
+      " / " + (val("#bkBike") || "자전거 미지정") +
+      (val("#bkMemo") ? " / " + val("#bkMemo") : "") +
+      (val("#bkName") ? " - " + val("#bkName") : "") + (val("#bkPhone") ? " " + val("#bkPhone") : "");
+    const href = smsHref(body);
+    if (href) window.location.href = href;
+  }
+
+  /* ---------------- 홈: 내 차고 요약 ---------------- */
+  function homeGarageHTML() {
+    const b = activeBike();
+    if (!b) {
+      return '<a class="ghome" href="#/f/garage"><span class="gh-ico">' + ic("qr") + "</span>" +
+        '<span class="gh-t"><strong>내 차고 · 출고 인증</strong><small>프레임 QR 코드를 넣으면 무상 초기점검이 열립니다</small></span>' +
+        '<span class="gh-x">' + ic("back") + "</span></a>";
+    }
+    const w = worstWear(b);
+    const left = Math.round(w.st.left);
+    const sub = w.st.over
+      ? esc(w.it.label) + " 교체 시기 · 누적 " + fmtKm(b.km) + "km"
+      : esc(w.it.label) + " " + left + "km 남음 · 누적 " + fmtKm(b.km) + "km";
+    return '<a class="ghome' + (b.verified === "ym" ? " certd" : "") + '" href="#/f/garage">' +
+      '<span class="gh-ico">' + ic("bike") + "</span>" +
+      '<span class="gh-t"><strong>' + esc(bikeName(b)) + (b.verified === "ym" ? '<span class="gh-check">' + ic("shield") + "출고 인증</span>" : "") + "</strong>" +
+      "<small>" + sub + "</small></span>" +
+      '<span class="gh-x">' + ic("back") + "</span></a>";
+  }
+
+  /* ---------------- 바인딩 ---------------- */
+  function verifyFromInput() {
+    const el = $("#gcode");
+    const c = normCode(el ? el.value : "");
+    if (!c) { toast("출고 코드를 입력해 주세요."); return; }
+    runDeliveryVerify(c);
+  }
+  function bindGarage() {
+    bindCommon();
+    const qs = routeQS();
+    if (qs.add || qs.edit) return;
+    const c = urlCode();
+    if (c) runDeliveryVerify(c);
+    const inp = $("#gcode");
+    if (inp) inp.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); verifyFromInput(); }
+    });
+  }
+  function checkFormCode() {
+    const el = $("#gbCode");
+    const msg = $("#gbCodeMsg");
+    const c = normCode(el ? el.value : "");
+    if (!c) { if (msg) msg.innerHTML = "코드 없이 등록하면 <b>개인 차고 등록</b>으로 표시됩니다."; return; }
+    if (!codeOK(c)) { if (msg) msg.innerHTML = '<b style="color:#b91c1c">코드 형식이 맞지 않습니다</b> (예: YM-2612-001)'; return; }
+    if (msg) msg.textContent = "출고 코드 확인 중…";
+    if (el) el.value = c;
+    fetchDelivery(c).then(function (res) {
+      const row = res.row || {};
+      const setIfEmpty = function (sel, v) { const t = $(sel); if (t && v && !t.value) t.value = v; };
+      setIfEmpty("#gbModel", row.model);
+      setIfEmpty("#gbSerial", row.serial);
+      setIfEmpty("#gbTire", row.tire);
+      setIfEmpty("#gbBrand", row.brand);
+      if (row.deliveredAt && $("#gbPurchase")) $("#gbPurchase").value = row.deliveredAt;
+      if (msg) msg.innerHTML = '<b style="color:#3f6212">✓ 유명바이크 정식 출고 인증 코드</b> · ' +
+        (res.found ? "매장 출고 기록 확인" : "매장 발급 코드 형식 확인");
+    });
+  }
+
   /* ---------------- 화면: 홈 ---------------- */
   function dueBadge(c) {
     if (c.over) return '<span class="badge no">' + c.over + "개 지남</span>";
@@ -1249,14 +2073,17 @@
       "</div>" +
     "</section>";
 
-    // 2) 고객이 매일 쓰는 4개 카드 (2×2)
+    // 2) 내 차고 요약 (있으면 인증·누적 km, 없으면 출고 코드 안내)
+    h += homeGarageHTML();
+
+    // 3) 고객이 매일 쓰는 4개 카드 (2×2)
     // 히어로의 '자전거 찾기' CTA·매장 푸터 카드의 전화/문자/길찾기와 겹치지 않도록,
     // 그리드는 '내 자전거에 직접 쓰는 도구' 4개만 담습니다.
     const quick = [
-      { href: "#/f/pressure", icon: "gauge", t: "공기압 계산", s: "타이어 폭 · 체중 PSI" },
-      { href: "#/f/check", icon: "bell", t: "내 점검 알림", s: "다음 정비 주기 D-day", badge: dueBadge(c) },
-      { href: "#/f/guide", icon: "shield", t: "기본 자가점검", s: "펑크 · 체인 · 브레이크" },
-      { href: "#/f/profile", icon: "user", t: "내 정보 · 내 자전거", s: p ? (profileBikeLabel(p) || "보유 자전거 미등록") : "10초 등록 · 연락처 관리" }
+      { href: "#/f/ride", icon: "speed", t: "GPS 라이딩", s: "속도 · 거리 → 누적 km" },
+      { href: "#/f/fit", icon: "tag", t: "사이즈 · 피팅", s: "키 · 인심 → 프레임·안장" },
+      { href: "#/f/booking", icon: "tool", t: "점검 · 수리 예약", s: "증상만 골라 바로 접수" },
+      { href: "#/f/pressure", icon: "gauge", t: "공기압 계산", s: "타이어 폭 · 체중 PSI" }
     ];
     h += '<div class="quick-grid">' + quick.map(function (q) {
       return '<a class="quick" href="' + q.href + '"><span class="qi">' + ic(q.icon) + "</span>" +
@@ -1264,7 +2091,7 @@
         (q.badge ? '<span class="qb">' + q.badge + "</span>" : "") + "</a>";
     }).join("") + "</div>";
 
-    // 3) 매장 푸터 카드 — 영업시간 + 전화·문자·길찾기
+    // 4) 매장 푸터 카드 — 영업시간 + 전화·문자·길찾기
     h += '<section class="section" style="margin-top:18px"><div class="card store-card">' +
       '<div class="store-line"><div class="store-name">' + esc(STORE_CFG.name || "유명바이크") + "</div>" +
       '<div class="store-hours">' + esc(STORE_CFG.hours || "영업시간은 매장으로 문의") + "</div></div>" +
@@ -2151,11 +2978,20 @@
     contact: { render: pageContact, bind: bindCommon },
     manual: { render: pageManual, bind: bindManual },
     guide: { render: pageGuide, bind: bindCommon },
-    profile: { render: pageProfile, bind: bindWelcome }
+    profile: { render: pageProfile, bind: bindWelcome },
+    garage: {
+      render: function () { const qs = routeQS(); return (qs.add || qs.edit) ? pageGarageForm() : pageGarage(); },
+      bind: bindGarage
+    },
+    fit: { render: pageFit, bind: bindFit },
+    ride: { render: pageRide, bind: bindCommon },
+    booking: { render: pageBooking, bind: bindBooking }
   };
   const TABS = { care: pageTabCare, store: pageTabStore };
 
   function render() {
+    const rawHash = String(location.hash || "");
+    if (RIDE.on && rawHash.indexOf("#/f/ride") !== 0) stopRide(true);
     const raw = location.hash.replace(/^#\/?/, "");
     const parts = raw.split("/").filter(Boolean);
     let html = "", tabKey = "home", bindFn = null, fkey = "";
@@ -2183,7 +3019,7 @@
       const f = FEATURES[fkey];
       html = f.render();
       bindFn = f.bind;
-      tabKey = { recommend: "find", pressure: "care", check: "care", guide: "care", manual: "care", store: "store", contact: "store", inquiry: "store" }[fkey] || "";
+      tabKey = { recommend: "find", pressure: "care", check: "care", guide: "care", manual: "care", store: "store", contact: "store", inquiry: "store", booking: "store" }[fkey] || "";
     } else if (parts[0] === "tab" && TABS[parts[1]]) {
       html = TABS[parts[1]]();
       tabKey = parts[1] === "store" ? "store" : "care";
@@ -2206,7 +3042,7 @@
     document.title = parts[0] === "welcome" ? "간편 등록 · YMBike" : (fkey ? (FEATURE_TITLES[fkey] || "YMBike") + " · YMBike" : "YMBike — 유명바이크 고객앱");
     if (parts[1] === "weather") { const box = $("#weatherLive"); if (box) loadWeather(); }
   }
-  const FEATURE_TITLES = { check: "점검 알림", pressure: "공기압", brands: "브랜드", groupset: "구동계", compare: "비교", recommend: "자전거 찾기", inquiry: "문의·예약", upgrade: "업그레이드", weather: "라이딩 날씨", store: "매장 위치", contact: "상담", manual: "정비 매뉴얼", guide: "자가점검 가이드", profile: "내 정보" };
+  const FEATURE_TITLES = { check: "점검 알림", pressure: "공기압", brands: "브랜드", groupset: "구동계", compare: "비교", recommend: "자전거 찾기", inquiry: "문의·예약", upgrade: "업그레이드", weather: "라이딩 날씨", store: "매장 위치", contact: "상담", manual: "정비 매뉴얼", guide: "자가점검 가이드", profile: "내 정보", garage: "내 차고", fit: "사이즈·피팅", ride: "GPS 라이딩", booking: "점검 예약" };
 
   /* ---------------- 이벤트 바인딩 ----------------
      [data-act] 는 문서 단위 위임으로 한 번만 연결합니다.
@@ -2296,6 +3132,49 @@
       render();
       return;
     }
+
+    /* --- 내 차고 · 출고 인증 --- */
+    if (act === "gb-verify") { e.preventDefault(); verifyFromInput(); return; }
+    if (act === "gb-new") { e.preventDefault(); location.hash = "#/f/garage?add=1"; return; }
+    if (act === "gb-check") { e.preventDefault(); checkFormCode(); return; }
+    if (act === "gb-save") { e.preventDefault(); saveGarageForm(); return; }
+    if (act === "gb-edit" && id) { e.preventDefault(); location.hash = "#/f/garage?edit=" + encodeURIComponent(id); return; }
+    if (act === "gb-del" && id) {
+      e.preventDefault();
+      const b = bikeByGId(id);
+      if (b && confirm("'" + bikeName(b) + "'를 내 차고에서 지울까요? (주행·소모품 기록도 함께 지워집니다)")) {
+        deleteBikeG(id);
+        toast("내 차고에서 삭제했습니다.");
+        render();
+      }
+      return;
+    }
+    if (act === "gb-wear" && id) {
+      e.preventDefault();
+      const b = bikeByGId(id);
+      const w = el.getAttribute("data-w");
+      const item = WEAR.filter(function (x) { return x.k === w; })[0];
+      if (!b || !item) return;
+      b.wear = b.wear || {};
+      b.wear[w] = Number(b.km || 0);
+      saveBike(b);
+      toast(item.label + " 교체·점검 완료로 초기화했습니다.");
+      render();
+      return;
+    }
+
+    /* --- 사이즈 · 피팅 --- */
+    if (act === "fit-save") { e.preventDefault(); saveFitToGarage(); return; }
+
+    /* --- GPS 라이딩 --- */
+    if (act === "ride-start") { e.preventDefault(); startRide(); return; }
+    if (act === "ride-stop") { e.preventDefault(); stopRide(); return; }
+    if (act === "ride-reset") { e.preventDefault(); RIDE.saved = null; RIDE.err = ""; render(); return; }
+
+    /* --- 점검 · 수리 예약 --- */
+    if (act === "book-send") { e.preventDefault(); sendBooking(); return; }
+    if (act === "book-sms") { e.preventDefault(); bookingSms(); return; }
+    if (act === "book-reset") { e.preventDefault(); BOOK.sent = null; render(); return; }
 
     /* --- 매장 · 문의 --- */
     if (act === "clear-data") {
@@ -2428,8 +3307,10 @@
   /* ---------------- 시작 ---------------- */
   window.addEventListener("hashchange", render);
   fetchLiveShop();
+  const bootCode = (String(location.search || "").match(/[?&]code=([^&]+)/) || [])[1];
   if (!location.hash) {
-    if (!loadProfile() && !lsGet(ONBOARD_KEY, false)) location.replace("#/welcome");
+    if (bootCode) location.replace("#/f/garage?code=" + encodeURIComponent(normCode(decodeURIComponent(bootCode))));
+    else if (!loadProfile() && !lsGet(ONBOARD_KEY, false)) location.replace("#/welcome");
     else location.replace("#/home");
   }
   render();

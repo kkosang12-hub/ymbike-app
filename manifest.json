@@ -1,7 +1,7 @@
 {
   "name": "YMBike — 자전거 종합 관리 & 가이드",
   "short_name": "YMBike",
-  "description": "자전거 점검 알림, 공기압 계산, 브랜드·구동계 DB, 비교·추천, 정비 매뉴얼까지 한 화면에서.",
+  "description": "유명바이크 출고 인증(QR), 내 차고 소모품 주기, 사이즈·피팅, GPS 라이딩, 점검 예약까지 한 화면에서.",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "./",
@@ -17,8 +17,9 @@
     { "src": "assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "공기압 계산", "url": "./#/f/pressure", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },
-    { "name": "정비 매뉴얼", "url": "./#/f/manual", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },
-    { "name": "점검 알림", "url": "./#/f/check", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] }
+    { "name": "내 차고 · 출고 인증", "url": "./#/f/garage", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },
+    { "name": "GPS 라이딩", "url": "./#/f/ride", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },
+    { "name": "점검 예약", "url": "./#/f/booking", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },
+    { "name": "공기압 계산", "url": "./#/f/pressure", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] }
   ]
 }

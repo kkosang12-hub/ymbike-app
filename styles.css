@@ -596,3 +596,115 @@ body.drawer-open{overflow:hidden}
 .gq b{display:block;font-size:12.5px;font-weight:850}
 .gq span{display:block;font-size:11.5px;color:var(--muted);margin-top:1px}
 @media (min-width:640px){.guide-quick{grid-template-columns:repeat(5,minmax(0,1fr))}}
+
+/* ============================================================
+   내 차고 · 출고 인증 · 피팅 · GPS 라이딩 · 예약 (2026-12-16)
+   ============================================================ */
+.field > label .req{color:var(--danger);font-weight:850}
+
+/* 홈 — 내 차고 요약 스트립 */
+.ghome{
+  display:flex;align-items:center;gap:11px;margin-top:12px;padding:13px 14px;
+  background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);
+}
+.ghome:active{transform:scale(.99)}
+.ghome.certd{border-color:var(--lime-line);background:linear-gradient(180deg,#f7fee7,#fff 72%)}
+.ghome .gh-ico{
+  width:38px;height:38px;flex:none;border-radius:12px;display:grid;place-items:center;
+  background:var(--ink);color:#bef264;
+}
+.ghome.certd .gh-ico{background:var(--lime);color:#132000}
+.ghome .gh-ico svg{width:19px;height:19px}
+.ghome .gh-t{flex:1;min-width:0}
+.ghome .gh-t strong{display:flex;align-items:center;gap:6px;font-size:14.5px;font-weight:850;letter-spacing:-.025em;line-height:1.25}
+.ghome .gh-t small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ghome .gh-x{flex:none;color:var(--muted-2);display:inline-flex;transform:rotate(180deg)}
+.ghome .gh-x svg{width:16px;height:16px}
+.gh-check{
+  display:inline-flex;align-items:center;gap:3px;height:18px;padding:0 6px;border-radius:999px;
+  background:var(--lime-soft);border:1px solid var(--lime-line);color:#3f6212;
+  font-size:10px;font-weight:850;letter-spacing:-.01em;white-space:nowrap;
+}
+.gh-check svg{width:11px;height:11px}
+
+/* 차고 카드 */
+.gcard{background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:15px}
+.gcard + .gcard{margin-top:10px}
+.gcard-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.gcard-name{font-size:16px;font-weight:850;letter-spacing:-.03em;line-height:1.25}
+.gcard-meta{font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.45}
+.cert{
+  display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;
+  font-size:10.5px;font-weight:850;white-space:nowrap;flex:none;letter-spacing:-.01em;
+}
+.cert svg{width:12px;height:12px}
+.cert.ym{background:var(--ink);color:#bef264;border:1px solid var(--ink)}
+.cert.self{background:#f1f5f9;color:var(--muted);border:1px solid var(--line)}
+.gcard-km{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;margin-top:12px}
+.gcard-km > div{display:flex;align-items:baseline;gap:3px}
+.gcard-km b{font-size:24px;font-weight:850;letter-spacing:-.04em;font-variant-numeric:tabular-nums;line-height:1}
+.gcard-km small{font-size:11px;font-weight:800;color:var(--muted)}
+.gpill{
+  display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;
+  background:#f1f5f9;border:1px solid var(--line);font-size:11px;font-weight:750;color:var(--ink-2);
+}
+.gpill.warm{background:var(--lime-soft);border-color:var(--lime-line);color:#3f6212}
+.wear{margin-top:12px;display:flex;flex-direction:column;gap:9px}
+.wear-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.wear-top b{font-weight:800;letter-spacing:-.01em}
+.wear-top small{font-weight:800;color:var(--muted);white-space:nowrap}
+.wear-top small.hot{color:#b91c1c}
+.wear .bar{margin-top:5px}
+.gact{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin-top:13px}
+.gact .btn{width:100%;padding:0 8px}
+.gact-sub{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;padding-top:9px;border-top:1px dashed var(--line)}
+.linkbtn{border:0;background:none;padding:0;font-size:11.5px;font-weight:800;color:var(--lime-dark);cursor:pointer;letter-spacing:-.01em}
+.linkbtn:active{opacity:.6}
+.linkbtn.danger{color:#b91c1c}
+
+/* 출고 인증 패널 */
+.dcard{margin-top:12px;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:16px}
+.dcard.plain{margin-top:0}
+.dcard.ok{border-color:var(--lime-line);background:linear-gradient(180deg,#f7fee7,#fff 62%)}
+.dcard.warn{border-color:#fde68a;background:var(--warn-soft)}
+.dcard-badge{
+  display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;
+  font-size:11.5px;font-weight:850;letter-spacing:-.01em;
+  color:#3f6212;background:var(--lime-soft);border:1px solid var(--lime-line);
+}
+.dcard.warn .dcard-badge{color:#92400e;background:#fff;border-color:#fde68a}
+.dcard.plain .dcard-badge{color:#fff;background:var(--ink);border-color:var(--ink)}
+.dcard-badge svg{width:13px;height:13px}
+.dcard-code{
+  margin-top:10px;font-size:26px;font-weight:850;letter-spacing:-.01em;font-variant-numeric:tabular-nums;
+  font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+
+/* GPS 라이딩 미터 */
+.ridemeter{
+  position:relative;overflow:hidden;margin-top:2px;padding:18px 16px 16px;border-radius:22px;
+  background:linear-gradient(160deg,#0f172a 0%,#1e293b 58%,#273449 100%);
+  color:#fff;box-shadow:var(--shadow-lg);
+}
+.ridemeter::after{
+  content:"";position:absolute;right:-60px;top:-70px;width:200px;height:200px;border-radius:50%;
+  background:radial-gradient(circle at 34% 34%,rgba(132,204,22,.42),transparent 64%);pointer-events:none;
+}
+.ridemeter.on{background:linear-gradient(160deg,#0c1a00 0%,#1d3300 58%,#2a4704 100%)}
+.ridemeter > *{position:relative;z-index:1}
+.rm-km{display:flex;align-items:baseline;gap:5px}
+.rm-km b{font-size:52px;font-weight:850;letter-spacing:-.05em;line-height:1;font-variant-numeric:tabular-nums;color:#bef264}
+.rm-km small{font-size:14px;font-weight:800;color:#cbd5e1}
+.rm-sub{font-size:11.5px;font-weight:800;color:#94a3b8;margin-top:3px;letter-spacing:.01em}
+.rm-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
+.rm-grid > div{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:9px 10px}
+.rm-grid b{display:block;font-size:19px;font-weight:850;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.15}
+.rm-grid small{font-size:10.5px;font-weight:700;color:#94a3b8;margin-left:1px}
+.rm-grid span{display:block;font-size:10.5px;color:#94a3b8;margin-top:2px}
+.rm-note{margin-top:11px;font-size:11.5px;line-height:1.5;color:#cbd5e1}
+.ridemeter .btn-block{margin-top:14px}
+.ridemeter .btn-danger{background:#ef4444;color:#fff;border-color:#dc2626}
+.ridemeter .btn-lime{background:var(--lime);color:#132000}
+@media (min-width:640px){
+  .rm-km b{font-size:60px}
+}
