@@ -1507,6 +1507,7 @@
       '<div class="small">' + (DELIVERY.state === "ok"
         ? "매장 출고 기록에서 확인된 코드입니다." + (lines.length ? "" : " 모델·차대번호를 넣으면 무상 초기점검까지 관리됩니다.")
         : "매장에서 발급한 코드 형식이 확인됐습니다. 모델·차대번호를 넣어 내 차고에 담아주세요.") + "</div>" +
+      '<div class="flex wrap gap6 mt8"><span class="gpill warm">무상 초기점검 1회</span><span class="gpill">체인·패드·타이어 주기</span></div>' +
       (lines.length ? '<div class="mt10">' + lines.map(function (r) {
         return '<div class="kv"><span class="k">' + esc(r[0]) + '</span><span class="v">' + esc(r[1]) + "</span></div>";
       }).join("") + "</div>" : "") +
