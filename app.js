@@ -861,8 +861,12 @@
     return out;
   }
   function genreLabel() {
-    const cats = selectedCats();
-    return cats.length ? cats.join(" · ") : "전체";
+    const ids = genreIds();
+    if (ids.indexOf("all") >= 0) return "전체";
+    return ids.map(function (id) {
+      const p = FIND_PURPOSES.filter(function (x) { return x.id === id; })[0];
+      return p ? p.label : id;
+    }).join(" · ");
   }
   function saveConsultState() {
     lsSet("consult", {
