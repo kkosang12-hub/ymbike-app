@@ -1023,7 +1023,8 @@
         return '<span class="fbadge">' + esc(r) + "</span>";
       }).join("") + "</div>";
     }
-    const meta = [it.category, it.size ? it.size + " 사이즈" : "", it.weight].filter(Boolean).join(" · ");
+    const wt = it.weight ? (/kg/i.test(it.weight) ? it.weight : it.weight + "kg") : "";
+    const meta = [it.category, it.size ? it.size + " 사이즈" : "", wt].filter(Boolean).join(" · ");
     h += '<div class="flex between center mt10"><div class="stock-price">' + wonText(it.price) + "</div>" +
       '<div class="tiny muted" style="text-align:right">' + esc(meta) + "</div></div>";
     const rows = [];

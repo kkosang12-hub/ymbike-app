@@ -46,9 +46,9 @@ const SRC_BOOK_ID   = '1EwW4cT69Lfk64CPeR99_8BqL3QQ5Itqj1CXgKUpv-ls';
 const SRC_INVENTORY = '재고관리표 ver2';
 
 /* ---------------- 캐시 ---------------- */
-const CACHE_TTL_BOOT = 300;   // 5분 (공임표·갱신시각)
-const CACHE_TTL_INV  = 300;   // 5분 (안전하게 정리한 재고 목록 청크)
-const CACHE_TTL_REC  = 120;   // 2분 (같은 조건 추천 결과)
+const CACHE_TTL_BOOT = 1800;  // 30분 (공임표·갱신시각 — 거의 항상 캐시 적중해 1~2초 부팅)
+const CACHE_TTL_INV  = 600;   // 10분 (안전하게 정리한 재고 목록 청크)
+const CACHE_TTL_REC  = 180;   // 3분 (같은 조건 추천 결과)
 const CACHE_CHUNK    = 80000; // CacheService 값 100KB 상한 아래 안전선
 
 /* 앱접수 시트에 들어갈 열 순서 (시트 1행과 같아야 합니다) */
@@ -527,6 +527,7 @@ function pickRecommend_(list, q) {
 
   for (let i = 0; i < list.length; i++) {
     const it = list[i];
+    if (!q.genre && it.cat === '캐리어') continue;
     if (cats && cats.indexOf(it.cat) < 0) continue;
 
     /* 예산·브레이크·재질 하드 필터 (가격/브레이크/재질을 알 수 없으면 조건을 단정하지 않음) */
@@ -540,10 +541,10 @@ function pickRecommend_(list, q) {
     let score = 0;
     const reasons = [];
 
-    /* 카테고리 가중치 */
+    /* 카테고리 가중치 — 대표 카테고리를 우선하되 보조 카테고리도 후보 */
     if (cats) {
-      if (it.cat === cats[0]) score += 18;
-      else score += 7;
+      if (it.cat === cats[0]) score += 30;
+      else score += 6;
     }
 
     /* 1) 권장 키 (시트 '권장키') */
