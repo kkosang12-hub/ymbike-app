@@ -91,7 +91,7 @@ v6부터 이 시트 하나만 읽고 씁니다. 옛 `유명바이크 고객앱 D
 
 | 항목 | 값 |
 | --- | --- |
-| 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=42` · 서비스워커 캐시 `ymbike-v43` |
+| 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=49` · 서비스워커 캐시 `ymbike-v50` |
 | Apps Script | 프로젝트 `YMBike 고객앱` (`18U9iiXITwovwzOSCMHzcCeTyqvJhriimorq7jLLbD7GB_p7re3j54K1t`) · 배포 **버전 11 (2026-12-16 22:55)** · 실행 01026007046a@gmail.com · 액세스 모든 사용자 |
 | 웹 앱 URL | `https://script.google.com/macros/s/AKfycbzaNAA1a_LJQ2zs5M56MmvE3Lk0VaxtQEBvepOXpcIOsb1HyPKs8yuA25xkGVJw8HRQOQ/exec` (`config.js`의 `sheetApiUrl`, 그대로) |
 | 시트 | `유명바이크 판매상담 DB` `1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY` (소유 kkosang12, 실행계정 writer) — 재고 탭 이름이 `판매용 재고`(공백)여도 서버가 공백 무시하고 읽습니다 |
@@ -103,8 +103,8 @@ v6부터 이 시트 하나만 읽고 씁니다. 옛 `유명바이크 고객앱 D
 ## 구조
 
 ```
-index.html        화면 셸 (상단 바 · 하단 탭 4개 · 드로어)
-styles.css        디자인 시스템 (화이트/카본/라임) + 판매상담 컴포넌트
+index.html        화면 셸 (상단 바 · 하단 탭 5개 · 드로어)
+styles.css        디자인 시스템 v2 (웜 캔버스/옵시디언/볼트) + 판매상담 컴포넌트
 app.js            라우터 + 상담 화면 · 실재고 추천 · 판매등록 링크 · 재고 현황 · 설정
 config.js         매장 정보 · OPS 주소 · 시트 API · 날씨 키 (토큰은 여기 없음)
 data.js           브랜드·구동계·공기압 기준표 + 오프라인 대표 모델 22대(SHOP_CATALOG)·공임표
@@ -113,6 +113,16 @@ manifest.json     PWA 매니페스트 (바로가기: 판매 상담 · 매장 재
 sw.js             오프라인 캐시
 sheet/ymbike_sheet_sync.gs   Apps Script v7 (시트에 붙이는 코드)
 ```
+
+## 디자인 시스템 v2 (2026-12-17 · 쇼룸급 리디자인)
+
+- **표면**: 웜 스튜디오 캔버스 `--bg:#F5F5F3` · 흰 카드 `--card:#FFFFFF` · 헤어라인 `rgba(17,18,20,.08)` · 부드러운 그림자
+- **잉크**: 옵시디언 `--ink:#111214` (상단 바·주요 CTA·선택 상태) · 볼트 `--volt:#84CC16` / `--volt-lite:#A3E635` (정밀 강조)
+- **타이포**: Pretendard(CDN, 실패 시 시스템 폰트 폴백) · 제목 `-0.03~-0.045em` 자간 · 숫자는 `tabular-nums` · 영문 라벨은 대문자 + 자간(`SALES CONSULT · MATCHED IN STORE`)
+- **상담홈 3단계**는 한 장의 컨피규레이터 카드(`.cx-card`): 큰 키 수치(56px) + 슬라이더 + 드롭다운 알약 · 금액대는 3×2 세그먼트(활성 = 옵시디언) · 장르는 아이콘 붙은 다중 선택 칩
+- **추천 카드**(`.bike-card`): 브랜드 아이브로우 + 굵은 모델명 + 큰 금액 + 매치 태그 + 2열 헤어라인 스펙 그리드 + 위치 바 + 옵시디언 `바로 판매등록` + 비교/복사
+- **하단 탭바**는 프로스트 유리(`backdrop-filter`), 활성 탭은 옵시디언 알약 + 볼트 아이콘
+- **넓은 화면(≥900px, 높이≥880px)**: 컨피규레이터는 왼쪽 고정, 추천은 오른쪽에서 스크롤(2단 레이아웃)
 
 ## 참고
 
