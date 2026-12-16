@@ -580,11 +580,13 @@
         BOOT.ms = Math.round(now() - t0);
         try { window.__ymBoot = { ms: BOOT.ms, ok: BOOT.ok, updated: BOOT.updated }; } catch (e) {}
         if (changed) redrawIfIdle();
+        else if (location.hash.indexOf("#/f/setup") === 0) redrawIfIdle();
       })
       .catch(function () {
         clearTimeout(timer);
         BOOT.ms = Math.round(now() - t0);
         try { window.__ymBoot = { ms: BOOT.ms, ok: false }; } catch (e) {}
+        if (location.hash.indexOf("#/f/setup") === 0) redrawIfIdle();
       });
   }
   function redrawIfIdle() {

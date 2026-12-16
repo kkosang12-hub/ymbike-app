@@ -623,6 +623,11 @@ function pickRecommend_(list, q, staff) {
     if (cats) {
       if (it.cat === cats[0]) score += 30;
       else score += 6;
+    } else if (h >= 160) {
+      /* 장르 '전체'로 볼 때는 성인용 장르를 먼저 — 아동·주니어는 뒤로 보냅니다. */
+      if (it.cat === '아동용' || it.cat === '주니어') score -= 25;
+      else if (it.cat === '기타' || it.cat === '캐리어') score -= 10;
+      else score += 10;
     }
 
     /* 1) 권장 키 (시트 '권장키') */
