@@ -1391,7 +1391,7 @@
 
     /* 결과 */
     h += '<div class="section" style="margin-top:16px"><div class="section-head"><h2>추천 자전거</h2>' +
-      '<span class="more">키 ' + RC.height + "cm · " + esc(genreLabel()) + "</span></div>" +
+      '<span class="more" id="findSub">키 ' + RC.height + "cm · " + esc(genreLabel()) + "</span></div>" +
       '<div id="findResults">' + findResultsHTML() + "</div>" +
       '<div id="findCmp">' + findCmpBarHTML() + "</div></div>";
 
@@ -1460,6 +1460,8 @@
     }
     const v2 = $("#fhVal");
     if (v2) v2.textContent = RC.height + "cm";
+    const sub = $("#findSub");
+    if (sub) sub.textContent = "키 " + RC.height + "cm · " + genreLabel();
     RC.size = "";
     RC.frameSize = "";
   }
