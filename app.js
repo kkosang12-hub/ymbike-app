@@ -1420,6 +1420,7 @@
         b.code = c;
         b.verified = "ym";
         b.sheet = true;
+        b.brand = row.brand || "";
         b.model = row.model || "";
         b.serial = row.serial || "";
         b.tire = row.tire || "";
