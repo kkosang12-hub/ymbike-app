@@ -78,26 +78,27 @@ v6부터 이 시트 하나만 읽고 씁니다. 옛 `유명바이크 고객앱 D
 **내보내지 않는 것** — 판매용재고의 내부 열(구 재고관리표의 비고(공급가·메모)·MY·SKU·위치확인 등 내부 열,
 토큰 없는 요청의 위치별 수량, 앱접수·고객등록·출고등록의 손님 이름·연락처, 전체 재고 목록(최대 30대까지).
 
-### 실측 (2026-12-16 22:2x · 전용 시트 v6, `curl -w`)
+### 실측 (2026-12-16 23:0x · 시트 연동 v7, `curl -w`)
 
-- `action=boot`: **0.92 / 1.13 / 1.21 / 1.75초** (따뜻한 캐시) · 첫 콜드 2.71초
-- `action=recommend`: **1.08 / 1.13초** (같은 조건 캐시 3분, 재고 청크 10분) · 첫 콜드 2.19초
-- `action=summary`(직원): **1.10초** — 235모델 741대 · 1층 223 복층 113 2층조립 207 4층박스 198
-- `action=delivery`: 2.38초(콜드) — `YM-DEMO-001` 정상 응답
-- 브라우저 `window.__ymBoot`: 1.86초 (탭 로드 시 네트워크 포함)
+- `action=boot`: **0.86 / 1.20초** (따뜻한 캐시) · 첫 콜드 2.08초 · `version: 7`
+- `action=recommend` 173cm: `genre=road` **58대** → `cat=로드,하이브리드` **64대** · `cat=MTB,전기자전거` **159대** (1.1~1.8초, 같은 조건 캐시 3분·재고 청크 10분)
+- `action=recommend` 85cm·`cat=아동용,주니어`: 삼천리 하이킥 손잡이 · 딩고 등 (권장키 90–100cm) — 작은 키도 후보가 나옵니다
+- `action=summary`(직원 토큰): **1.45초** — 235모델 741대 · 1층 223 복층 113 2층조립 207 4층박스 198
+- 직원 모드 recommend: `알톤 벤조 20ST → 총 1대 (1층 1)` 처럼 위치별 수량 정상
+- 라이브 앱 `#/home`: 로드+하이브리드+MTB 선택 → `조건에 맞는 51대 중 15대` · 시트 응답을 끊으면 **대체 없이 “매장 재고 시트에 연결하지 못했습니다 / 다시 시도”** 만 표시
 
-## 배포 상태 (2026-12-16 22:20)
+## 배포 상태 (2026-12-16 23:00)
 
 | 항목 | 값 |
 | --- | --- |
-| 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=39` · 서비스워커 캐시 `ymbike-v40` |
-| Apps Script | 프로젝트 `YMBike 고객앱` (`18U9iiXITwovwzOSCMHzcCeTyqvJhriimorq7jLLbD7GB_p7re3j54K1t`) · 배포 **버전 10** · 실행 01026007046a@gmail.com · 액세스 모든 사용자 |
+| 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=42` · 서비스워커 캐시 `ymbike-v43` |
+| Apps Script | 프로젝트 `YMBike 고객앱` (`18U9iiXITwovwzOSCMHzcCeTyqvJhriimorq7jLLbD7GB_p7re3j54K1t`) · 배포 **버전 11 (2026-12-16 22:55)** · 실행 01026007046a@gmail.com · 액세스 모든 사용자 |
 | 웹 앱 URL | `https://script.google.com/macros/s/AKfycbzaNAA1a_LJQ2zs5M56MmvE3Lk0VaxtQEBvepOXpcIOsb1HyPKs8yuA25xkGVJw8HRQOQ/exec` (`config.js`의 `sheetApiUrl`, 그대로) |
-| 시트 | `유명바이크 판매상담 DB` `1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY` (소유 kkosang12, 실행계정 writer) |
-| 코드판 | `sheet/ymbike_sheet_sync.gs` = `downloads/ymbike_sheet_sync.gs` (v6) |
+| 시트 | `유명바이크 판매상담 DB` `1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY` (소유 kkosang12, 실행계정 writer) — 재고 탭 이름이 `판매용 재고`(공백)여도 서버가 공백 무시하고 읽습니다 |
+| 코드판 | `sheet/ymbike_sheet_sync.gs` = `downloads/ymbike_sheet_sync.gs` (v7) |
 
 코드를 고친 뒤에는 Apps Script에서 **배포 → 배포 관리 → 수정 → 버전: 새 버전** 으로 다시 배포해야 반영됩니다.
-편집기에서는 `테스트_부팅()` · `테스트_추천()` · `테스트_추천_직원()` · `테스트_요약()`으로 확인할 수 있습니다.
+편집기에서는 `테스트_부팅()` · `테스트_추천()` · `테스트_추천_장르여러개()` · `테스트_추천_직원()` · `테스트_요약()`으로 확인할 수 있습니다.
 
 ## 구조
 
