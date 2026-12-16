@@ -15,7 +15,7 @@
 <body>
 <div class="wrap">
   <p class="cap" id="cap">preview</p>
-  <div class="dev"><iframe id="f" width="390" height="844" src="./index.html?v=46#/home"></iframe></div>
+  <div class="dev"><iframe id="f" width="390" height="844" src="./index.html?v=47#/home"></iframe></div>
 </div>
 <script>
   var q = new URLSearchParams(location.search);
@@ -23,7 +23,7 @@
   var route = q.get("route") || "/home", y = Number(q.get("y") || 0);
   var f = document.getElementById("f");
   f.width = w; f.height = h;
-  f.src = "./index.html?v=46#" + route;
+  f.src = "./index.html?v=47#" + route;
   document.getElementById("cap").textContent = w + " × " + h + " · " + route + (y ? " · scroll " + y : "");
   f.addEventListener("load", function () {
     var win = f.contentWindow;

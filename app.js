@@ -1153,7 +1153,7 @@
     const stockFlat = stock ? stock.replace(/\s*\(/, " · ").replace(/\)$/, "") : "";
     const tags = String(it.fitMatchReason || "").split(/\s*·\s*/).filter(Boolean);
     const meta = [];
-    if (it.size) meta.push("사이즈 " + it.size);
+    if (it.size && !tags.some(function (t) { return t.indexOf("사이즈") === 0; })) meta.push("사이즈 " + it.size);
     if (it.color) meta.push(it.color);
     if (it.weight) meta.push(/kg/i.test(it.weight) ? it.weight : it.weight + " kg");
 
