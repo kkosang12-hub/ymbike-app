@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>YMBike 모바일 미리보기 2</title>
+<style>
+  html,body{margin:0;height:100%;background:#0f172a;font-family:system-ui,sans-serif}
+  .wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;height:100%}
+  .phone{width:390px;height:844px;border-radius:30px;overflow:hidden;background:#fff;box-shadow:0 30px 80px -30px rgba(0,0,0,.8)}
+  iframe{width:390px;height:844px;border:0;display:block}
+  .bar{color:#94a3b8;font-size:11px}
+  .bar a{color:#bef264;margin:0 5px}
+</style></head>
+<body><div class="wrap">
+<div class="bar"><a href="preview2.html?h=%3Fcode%3DYM-2612-001">QR인증</a><a href="preview2.html?h=%23%2Fhome">홈</a><a href="preview2.html?h=%23%2Ff%2Fgarage">차고</a><a href="preview2.html?h=%23%2Ff%2Fgarage%3Fadd%3D1">차고등록</a><a href="preview2.html?h=%23%2Ff%2Ffit">피팅</a><a href="preview2.html?h=%23%2Ff%2Fride">라이딩</a><a href="preview2.html?h=%23%2Ff%2Fbooking">예약</a></div>
+<div class="phone"><iframe id="f" src="./index.html#/home"></iframe></div>
+</div>
+<script>
+var m = location.search.match(/[?&]h=([^&]+)/);
+if (m) document.getElementById('f').src = './index.html' + decodeURIComponent(m[1]);
+</script>
+</body></html>
