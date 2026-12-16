@@ -1217,8 +1217,8 @@
       h += '<div class="note mt8">' + ic("alert") + "<div>지금은 매장 실시간 재고에 연결하지 못해 <b>앱에 저장된 대표 모델</b> 기준으로 보여드립니다.</div></div>";
     } else {
       const more = FIND.total > FIND.items.length;
-      h += '<div class="res-bar"><b>' + FIND.items.length + "대</b>" +
-        (more ? '<span class="muted"> / 조건에 맞는 ' + FIND.total + "대</span>" : "") +
+      h += '<div class="res-bar"><span class="rb-l">조건에 맞는 <b>' + FIND.total + "</b>대 중 " + FIND.items.length + "대" +
+        (more ? " · 위에서부터 우선순위" : "") + "</span>" +
         '<span class="rb-r">' + (FIND.staff ? "직원 모드 · 위치 표시" : "공개 정보") + "</span></div>";
       if (staffOn() && !FIND.staff) {
         h += '<div class="note warn mt8">' + ic("alert") + '<div>직원 토큰이 맞지 않아 <b>위치별 재고 수량</b>이 빠졌습니다. <a href="#/f/setup" style="text-decoration:underline">설정</a>에서 토큰을 확인하세요.</div></div>';
@@ -1386,7 +1386,7 @@
     /* 피팅 요약 + 결과 */
     h += '<div id="fitBox" class="mt12">' + fitSumHTML() + "</div>";
     h += '<div class="section" style="margin-top:14px"><div class="section-head"><h2>추천 자전거</h2>' +
-      '<span class="more" id="resCount">' + (FIND.items.length ? FIND.items.length + "대" : "") + "</span></div>" +
+      '<span class="more">키 ' + RC.height + "cm 기준</span></div>" +
       '<div id="findResults">' + findResultsHTML() + "</div>" +
       '<div id="findCmp">' + findCmpBarHTML() + "</div></div>";
 

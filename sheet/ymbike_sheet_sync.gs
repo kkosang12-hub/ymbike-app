@@ -31,7 +31,7 @@
    [직원 토큰 설정 — 공개 저장소에 실제 값을 올리지 않습니다]
    · 아래 STAFF_TOKEN 값을 편집기에서만 실제 토큰으로 바꾸거나,
    · 프로젝트 설정 → 스크립트 속성에 STAFF_TOKEN = <토큰> 을 넣으면 그 값을 우선 사용합니다.
-   · 두 곳 모두 자리표시자(REPLACE_WITH_SECRET_TOKEN)면 직원 모드는 잠긴 상태로 동작합니다.
+   · 두 곳 모두 자리표시자 그대로면 직원 모드는 잠긴 상태(위치 수량 미반환)로 동작합니다.
    · 앱(휴대폰)에서는 설정 → 직원 모드에 토큰을 한 번 붙여넣으면 그 기기에만 저장됩니다.
 
    [설치/재배포 순서]
@@ -57,7 +57,6 @@ const SRC_INVENTORY = '재고관리표 ver2';
 
 /* ---------------- 직원 모드 토큰 (공개 저장소에는 자리표시자만) ---------------- */
 var STAFF_TOKEN = 'REPLACE_WITH_SECRET_TOKEN';
-const TOKEN_PLACEHOLDER = 'REPLACE_WITH_SECRET_TOKEN';
 
 function staffToken_() {
   let v = '';
@@ -66,7 +65,8 @@ function staffToken_() {
   } catch (ignore) {}
   if (!v) v = STAFF_TOKEN;
   v = String(v || '').trim();
-  return (v && v !== TOKEN_PLACEHOLDER) ? v : '';
+  /* 자리표시자가 그대로면 직원 모드는 잠긴 상태(위치 수량 미반환)로 동작합니다. */
+  return (v.length >= 12 && !/^REPLACE_WITH_/.test(v)) ? v : '';
 }
 function isStaff_(token) {
   const want = staffToken_();
@@ -200,7 +200,7 @@ function readFees_() {
 
 function getBoot_() {
   const cache = scriptCache_();
-  const key = 'ymb:v4:boot';
+  const key = 'ymb:v5:boot';
   if (cache) {
     try {
       const hit = cache.get(key);
@@ -339,14 +339,14 @@ function chunkItems_(arr, maxLen) {
 
 function getSanitizedInventory_() {
   const cache = scriptCache_();
-  const metaKey = 'ymb:v4:inv:meta';
+  const metaKey = 'ymb:v5:inv:meta';
   if (cache) {
     try {
       const metaTxt = cache.get(metaKey);
       if (metaTxt) {
         const meta = JSON.parse(metaTxt);
         const keys = [];
-        for (let i = 0; i < meta.n; i++) keys.push('ymb:v4:inv:' + i);
+        for (let i = 0; i < meta.n; i++) keys.push('ymb:v5:inv:' + i);
         const got = cache.getAll(keys);
         let ok = true, all = [];
         for (let i = 0; i < meta.n; i++) {
@@ -363,7 +363,7 @@ function getSanitizedInventory_() {
     try {
       const chunks = chunkItems_(arr, CACHE_CHUNK);
       const map = {};
-      for (let i = 0; i < chunks.length; i++) map['ymb:v4:inv:' + i] = chunks[i];
+      for (let i = 0; i < chunks.length; i++) map['ymb:v5:inv:' + i] = chunks[i];
       cache.putAll(map, CACHE_TTL_INV);
       cache.put(metaKey, JSON.stringify({ n: chunks.length }), CACHE_TTL_INV);
     } catch (ignore) {}
