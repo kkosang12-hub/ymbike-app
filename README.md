@@ -88,7 +88,7 @@ v9부터는 항상 포함: `locations { f1, loft, f2, box4, total }`, `stockNote
 
 | 항목 | 값 |
 | --- | --- |
-| 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=54` · 서비스워커 캐시 `ymbike-v55` |
+| 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=55` · 서비스워커 캐시 `ymbike-v56` |
 | Apps Script | 프로젝트 `YMBike 고객앱` (`18U9iiXITwovwzOSCMHzcCeTyqvJhriimorq7jLLbD7GB_p7re3j54K1t`) · 배포 **버전 13 (2026-12-18 00:40)** · 실행 01026007046a@gmail.com · 액세스 모든 사용자 |
 | 웹 앱 URL | `https://script.google.com/macros/s/AKfycbzaNAA1a_LJQ2zs5M56MmvE3Lk0VaxtQEBvepOXpcIOsb1HyPKs8yuA25xkGVJw8HRQOQ/exec` (`config.js`의 `sheetApiUrl`, 그대로 — 주소 바꾸지 않았습니다) |
 | 재고 원본 | `유명바이크 업무관리 DB 시험판` `1EwW4cT69Lfk64CPeR99_8BqL3QQ5Itqj1CXgKUpv-ls` > `재고관리표 ver2` (YMBike OPS와 같은 탭 · 읽기 전용) |
