@@ -96,7 +96,7 @@ ul,ol{margin:0; padding:0; list-style:none}
 .brand{display:flex; align-items:center; gap:10px; min-width:0; flex:1}
 .brand-mark{
   width:34px; height:34px; border-radius:11px; flex:none; object-fit:cover;
-  background:#fff; border:1px solid var(--line);
+  background:transparent;
 }
 .brand-text{display:flex; flex-direction:column; min-width:0}
 .brand-text strong{
@@ -458,7 +458,7 @@ table.cmp td b{font-weight:800}
   padding:16px 16px 14px; border-bottom:1px solid var(--line);
 }
 .drawer-brand{display:flex; align-items:center; gap:11px; min-width:0}
-.drawer-brand img{width:34px; height:34px; border-radius:11px; border:1px solid var(--line); flex:none; background:#fff}
+.drawer-brand img{width:34px; height:34px; border-radius:11px; flex:none; background:transparent}
 .drawer-brand strong{display:block; font-size:calc(15px * var(--fs,1)); font-weight:850; letter-spacing:-.03em; line-height:1.2}
 .drawer-brand small{display:block; font-size:calc(10.5px * var(--fs,1)); color:var(--muted); margin-top:2px; letter-spacing:.02em}
 .drawer-close{

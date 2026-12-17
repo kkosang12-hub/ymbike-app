@@ -111,6 +111,8 @@ data.js           브랜드·구동계·공기압 기준표 + 오프라인 대�
 manual-data.js    정비 매뉴얼·토크·호환성 규칙
 manifest.json     PWA 매니페스트 (바로가기: 판매 상담 · 매장 재고 · 정밀 피팅 · 설정)
 sw.js             오프라인 캐시
+assets/           앱 아이콘 — 다크 네이비 + 라임 'YM' (icon-192/512 · maskable · apple-touch · favicon)
+tools/generate_icons.py   아이콘 다시 만들기 (cd tools && python3 generate_icons.py)
 sheet/ymbike_sheet_sync.gs   Apps Script v7 (시트에 붙이는 코드)
 ```
 
@@ -127,6 +129,7 @@ sheet/ymbike_sheet_sync.gs   Apps Script v7 (시트에 붙이는 코드)
 
 ## 참고
 
+- **앱 아이콘**: 2026-12-17에 `YMBike OPS` 앱과 로고를 맞바꿨습니다 — 판매상담은 **다크 네이비 + 라임 `YM`**, OPS는 **흰 바탕 검정 YM 크랭크** 로고를 씁니다. 아이콘은 `tools/generate_icons.py`로 다시 만들고, 바꿀 때는 `sw.js`의 `CACHE`와 `index.html`·`manifest.json`의 `?v=`를 함께 올립니다.
 - 앱은 첫 화면을 내장 데이터로 즉시 그리고, 시작 시 `action=boot`(약 800B)만 받습니다. 전체 재고는 내려받지 않습니다.
 - 추천은 **연결된 시트(`판매용재고`·총재고>0)에서만** 나옵니다. 시트가 응답하지 않으면 `data.js` 대표 모델로 대신하지 않고 **“매장 재고 시트에 연결하지 못했습니다” + [다시 시도]** 상태를 보여줍니다.
 - 재고·가격은 시트에서 고치면 앱 새로고침 때(재고 캐시 10분) 반영됩니다.
