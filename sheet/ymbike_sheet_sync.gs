@@ -1,7 +1,9 @@
 /* ============================================================================
-   유명바이크(YMBike) 판매상담 앱 ↔ 구글 시트 연동  —  Google Apps Script   (v8)
+   유명바이크(YMBike) 판매상담 앱 ↔ 구글 시트 연동  —  Google Apps Script   (v9)
    ----------------------------------------------------------------------------
    ※ 이 파일은 "구글 시트에 붙이는 코드"입니다. 유명바이크 앱(웹앱)에 넣는 코드가 아닙니다.
+   ※ [v9] '직원 모드'를 없앴습니다 — 위치별 수량(locations)·재고 현황(summary)이 토큰 없이 열립니다.
+      · 아래 PUBLIC_STOCK_ = false 로 바꿔 재배포하면 예전처럼 토큰이 있어야만 열립니다(앱 수정 불필요).
    ※ [v8] 재고는 YMBike OPS(직원 업무관리 앱)와 같은 시트·같은 탭을 읽습니다(읽기 전용).
       · 읽기: '유명바이크 업무관리 DB 시험판 > 재고관리표 ver2' — 이 시트에는 아무것도 쓰지 않음
       · 쓰기·보조 표: '유명바이크 판매상담 DB' — 공임표·출고인증·출고등록·앱접수·고객등록
@@ -9,7 +11,7 @@
       · 토큰 없이 부르면 손님용 공개 정보만 (재고 수량·위치 없음)
       · 매장 직원 토큰을 함께 보내면 1층/복층/2층조립/4층박스 위치별 수량까지 반환 (판매상담용)
 
-   [v8 공개 엔드포인트 — doGet]
+   [v9 공개 엔드포인트 — doGet]
    · ?action=boot                  → 공임표(6행) + 갱신시각 만. 아주 작은 응답 (CacheService 캐시)
    · ?action=recommend&cat=로드,하이브리드
                                    → 재고관리표 ver2에서 총재고>0 인 차량만 걸러
@@ -68,7 +70,7 @@ const SRC_BOOK_ID   = '1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY';
 const SRC_INVENTORY = '판매용재고';
 
 /* ---------------- 직원 모드 토큰 (공개 저장소에는 자리표시자만) ---------------- */
-var STAFF_TOKEN = 'REPLACE_WITH_SECRET_TOKEN';
+var STAFF_TOKEN = 'REPLACE_WITH_SECRET_TOKEN'; var PUBLIC_STOCK_ = true;   /* v9: 직원 모드 제거 — 위치별 수량·재고 현황을 앱에서 바로 (개인정보·공급가 미포함) */
 
 function staffToken_() {
   let v = '';
@@ -80,7 +82,7 @@ function staffToken_() {
   /* 자리표시자가 그대로면 직원 모드는 잠긴 상태(위치 수량 미반환)로 동작합니다. */
   return (v.length >= 12 && !/^REPLACE_WITH_/.test(v)) ? v : '';
 }
-function isStaff_(token) {
+function isStaff_(token) { if (PUBLIC_STOCK_) return true;
   const want = staffToken_();
   const got = String(token == null ? '' : token).trim();
   if (!want || !got || got.length !== want.length) return false;
@@ -225,7 +227,7 @@ function readFees_() {
 
 function getBoot_() {
   const cache = scriptCache_();
-  const key = 'ymb:v8:boot';
+  const key = 'ymb:v9:boot';
   if (cache) {
     try {
       const hit = cache.get(key);
@@ -235,7 +237,7 @@ function getBoot_() {
   const fees = readFees_();
   const body = {
     ok: true,
-    version: 8,
+    version: 9,
     updated: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'),
     countFees: fees.length,
     fees: fees
@@ -367,14 +369,14 @@ function chunkItems_(arr, maxLen) {
 
 function getSanitizedInventory_() {
   const cache = scriptCache_();
-  const metaKey = 'ymb:v8:inv:meta';
+  const metaKey = 'ymb:v9:inv:meta';
   if (cache) {
     try {
       const metaTxt = cache.get(metaKey);
       if (metaTxt) {
         const meta = JSON.parse(metaTxt);
         const keys = [];
-        for (let i = 0; i < meta.n; i++) keys.push('ymb:v8:inv:' + i);
+        for (let i = 0; i < meta.n; i++) keys.push('ymb:v9:inv:' + i);
         const got = cache.getAll(keys);
         let ok = true, all = [];
         for (let i = 0; i < meta.n; i++) {
@@ -391,7 +393,7 @@ function getSanitizedInventory_() {
     try {
       const chunks = chunkItems_(arr, CACHE_CHUNK);
       const map = {};
-      for (let i = 0; i < chunks.length; i++) map['ymb:v8:inv:' + i] = chunks[i];
+      for (let i = 0; i < chunks.length; i++) map['ymb:v9:inv:' + i] = chunks[i];
       cache.putAll(map, CACHE_TTL_INV);
       cache.put(metaKey, JSON.stringify({ n: chunks.length }), CACHE_TTL_INV);
     } catch (ignore) {}
@@ -838,7 +840,7 @@ function getRecommend_(params) {
     q.genre, (q.catList || []).join(','), q.height, q.inseam, q.posture, q.budget, q.bMin, q.bMax, q.limit,
     q.brake, q.material, q.size, q.frame, staff ? 'S' : 'P'
   ].join('|');
-  const ck = 'ymb:v8:rec:' + digest_(keyObj);
+  const ck = 'ymb:v9:rec:' + digest_(keyObj);
   const cache = scriptCache_();
   if (cache) {
     try {
@@ -877,7 +879,7 @@ function getSummary_(params) {
     return json_({ ok: false, staff: false, error: 'unauthorized' });
   }
   const cache = scriptCache_();
-  const ck = 'ymb:v8:sum';
+  const ck = 'ymb:v9:sum';
   if (cache) {
     try {
       const hit = cache.get(ck);
@@ -966,7 +968,7 @@ function doGet(e) {
   return json_({
     ok: true,
     service: 'YMBike 판매상담 앱 시트 연동',
-    version: 8,
+    version: 9,
     actions: ['boot', 'recommend', 'summary', 'delivery']
   });
 }
