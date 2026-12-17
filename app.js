@@ -540,7 +540,7 @@
     const c = lsGet("bootCache", null);
     if (c && Array.isArray(c.fees) && c.fees.length) FEE = c.fees.map(feeNorm);
   })();
-  const BOOT = { tried: false, ok: false, ms: 0, updated: "" };
+  const BOOT = { tried: false, ok: false, ms: 0, updated: "", at: 0, syncing: false, err: "", ask: false };
 
   function wonText(p) { return p ? p.toLocaleString("ko-KR") + "원" : "매장 문의"; }
   function nameClean(brand, name) {
@@ -597,10 +597,77 @@
     return h >= lo - 5 && h <= hi + 5;
   }
 
+  /* ---------------- 상단 헤더 시트 동기화 칩 --------------
+     헤더 한곳에서 '시트 연결 / 동기화 중… / 연결 확인 / 오프라인'을 바로 보여 줍니다.
+     칩을 누르면 action=boot 를 즉시 다시 부르고, 보고 있던 추천도 새로 받습니다. */
+  (function () { const c = lsGet("bootCache", null); if (c && c.at) BOOT.at = Number(c.at) || 0; })();
+
+  function hhmm(ts) {
+    const d = new Date(Number(ts) || 0);
+    const p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  function syncState() {
+    if (!SHOP_API) return "idle";
+    if (navigator.onLine === false) return "off";
+    if (BOOT.syncing) return "syncing";
+    if (BOOT.ok) return "on";
+    if (!BOOT.tried) return "check";
+    return "warn";
+  }
+  function paintSyncChip() {
+    const chip = $("#syncChip"), txt = $("#syncChipTxt"), mark = $("#syncChipStaff");
+    if (!chip) return;
+    const st = syncState();
+    let label = "연결 확인 중";
+    let title = "매장 시트에 연결하는 중입니다.";
+
+    if (st === "idle") {
+      label = "시트 미연결";
+      title = "구글 시트 연동 주소가 없습니다. 설정에서 확인하세요.";
+    } else if (st === "off") {
+      label = "오프라인";
+      title = "인터넷 연결이 없습니다" + (BOOT.at ? " · 마지막 동기화 " + hhmm(BOOT.at) : "") + " · 저장된 화면은 계속 열립니다.";
+    } else if (st === "syncing") {
+      label = "동기화 중…";
+      title = "매장 시트에 연결하는 중입니다.";
+    } else if (st === "on") {
+      label = "시트 연결";
+      title = "매장 시트 연결됨" + (BOOT.at ? " · 마지막 동기화 " + hhmm(BOOT.at) : "") +
+        (BOOT.updated ? " · 공임표 갱신 " + BOOT.updated : "") + " · 눌러서 바로 새로 고칩니다.";
+    } else if (st === "warn") {
+      label = "연결 확인";
+      title = "매장 시트에 연결하지 못했습니다 · 눌러서 다시 시도하세요.";
+    }
+    /* 넓은 화면에서는 마지막 동기화 시각까지 함께 (모바일은 툴팁 대신 짧게) */
+    if (st === "on" && (window.innerWidth || 0) >= 520 && BOOT.at) label += " · " + hhmm(BOOT.at);
+    if (staffOn()) title += STAFF.ok ? " · 직원 모드 켜짐(위치별 재고 표시)" : " · 직원 모드 켜짐(토큰 확인 필요)";
+
+    chip.setAttribute("data-state", st);
+    chip.title = title;
+    chip.setAttribute("aria-label", "시트 동기화 상태: " + label + " — " + title);
+    if (txt) txt.textContent = label;
+    if (mark) mark.hidden = !staffOn();
+  }
+
+  /* 칩을 눌렀을 때 — 시트에 즉시 다시 연결하고 보고 있던 추천도 다시 받습니다. */
+  function resyncSheet() {
+    if (!SHOP_API) { toast("설정에서 시트 연동 주소를 확인하세요."); location.hash = "#/f/setup"; return; }
+    if (BOOT.syncing) { toast("이미 시트에 연결하는 중입니다."); return; }
+    if (navigator.onLine === false) { paintSyncChip(); toast("오프라인입니다. 인터넷에 연결되면 다시 시도합니다."); return; }
+    BOOT.ask = true;
+    BOOT.tried = false;
+    fetchBoot();
+    if ($("#findResults")) { FIND.key = ""; requestRecommend(); }
+    toast("시트에 다시 연결합니다…");
+  }
+
   /* 시작 동기화: 아주 작은 action=boot 만 호출 (공임표·갱신시각) */
-  function fetchBoot() {
-    if (!SHOP_API || BOOT.tried) return;
+  function fetchBoot(force) {
+    if (!SHOP_API || BOOT.syncing || (BOOT.tried && !force)) return;
     BOOT.tried = true;
+    BOOT.syncing = true;
+    paintSyncChip();
     const now = function () { return (window.performance && performance.now) ? performance.now() : Date.now(); };
     const t0 = now();
     const url = SHOP_API + (SHOP_API.indexOf("?") >= 0 ? "&" : "?") + "action=boot&t=" + Date.now();
@@ -617,6 +684,8 @@
         clearTimeout(timer);
         BOOT.ok = !!(d && d.ok);
         BOOT.updated = (d && d.updated) || "";
+        BOOT.syncing = false;
+        if (BOOT.ok) BOOT.at = Date.now();
         let changed = false;
         if (d && d.ok && Array.isArray(d.fees) && d.fees.length) {
           const next = d.fees.map(feeNorm);
@@ -625,13 +694,27 @@
         }
         BOOT.ms = Math.round(now() - t0);
         try { window.__ymBoot = { ms: BOOT.ms, ok: BOOT.ok, updated: BOOT.updated }; } catch (e) {}
+        paintSyncChip();
+        if (BOOT.ask) {
+          BOOT.ask = false;
+          toast(BOOT.ok ? "시트 연결됨 · " + hhmm(BOOT.at) : "시트에 연결하지 못했습니다 · 잠시 후 다시 시도하세요.");
+        }
+        /* 시트가 살아났는데 추천이 실패 상태였으면 조용히 다시 받습니다. */
+        if (BOOT.ok && FIND.error && $("#findResults")) { FIND.key = ""; requestRecommend(); }
         if (changed) redrawIfIdle();
         else if (location.hash.indexOf("#/f/setup") === 0) redrawIfIdle();
       })
       .catch(function () {
         clearTimeout(timer);
+        BOOT.ok = false;
+        BOOT.syncing = false;
         BOOT.ms = Math.round(now() - t0);
         try { window.__ymBoot = { ms: BOOT.ms, ok: false }; } catch (e) {}
+        paintSyncChip();
+        if (BOOT.ask) {
+          BOOT.ask = false;
+          toast("시트에 연결하지 못했습니다 · 잠시 후 다시 시도하세요.");
+        }
         if (location.hash.indexOf("#/f/setup") === 0) redrawIfIdle();
       });
   }
@@ -3796,6 +3879,7 @@
     h += '<div class="card"><div class="card-title"><span class="dot"></span>매장 시트 연결</div>' +
       '<div class="kv"><span class="k">시트 API</span><span class="v">' + (SHOP_API ? "설정됨" : "없음") + "</span></div>" +
       '<div class="kv"><span class="k">부팅 동기화</span><span class="v">' + (BOOT.tried ? (BOOT.ok ? "정상 · " + (BOOT.ms || 0) + "ms" : "실패") : "대기") + "</span></div>" +
+      '<div class="kv"><span class="k">마지막 동기화</span><span class="v">' + (BOOT.at ? hhmm(BOOT.at) : "-") + "</span></div>" +
       '<div class="kv"><span class="k">공임표 갱신</span><span class="v">' + esc(BOOT.updated || "-") + "</span></div>" +
       '<div class="kv"><span class="k">추천 방식</span><span class="v">' + (FIND.source === "live" ? "매장 시트 실재고" : FIND.error ? "시트 연결 실패" : "-") + "</span></div>" +
       '<button class="btn btn-light btn-sm btn-block mt10" type="button" data-act="setup-refresh">' + ic("download") + "연결 다시 확인" + "</button></div>";
@@ -3902,6 +3986,7 @@
     closeDrawer();
     renderDrawer();
     syncInstallBtn();
+    paintSyncChip();
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.getAttribute("data-tab") === tabKey));
     try { bindCommon(); } catch (e) { console.error(e); }
     if (bindFn) { try { bindFn(); } catch (e) { console.error(e); } }
@@ -4208,6 +4293,14 @@
   window.addEventListener("appinstalled", function () { installPrompt = null; syncInstallBtn(); });
   $("#installBtn").addEventListener("click", showInstall);
 
+  /* 헤더 시트 동기화 칩 — 누르면 즉시 다시 연결 */
+  const syncChipBtn = $("#syncChip");
+  if (syncChipBtn) syncChipBtn.addEventListener("click", resyncSheet);
+  window.addEventListener("resize", paintSyncChip);
+  window.addEventListener("online", function () { paintSyncChip(); if (!BOOT.ok && !BOOT.syncing) fetchBoot(true); });
+  window.addEventListener("offline", paintSyncChip);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") paintSyncChip(); });
+
   /* ---------------- 오늘의 알림 ---------------- */
   async function dailyNotify() {
     if (!(await canNotify())) return;
@@ -4242,5 +4335,5 @@
 
   // 상태 표시(온라인/오프라인)
   window.addEventListener("online", () => toast("인터넷에 다시 연결되었습니다."));
-  window.addEventListener("offline", () => toast("오프라인 모드 — 저장된 화면은 계속 열립니다."));
+  window.addEventListener("offline", () => { toast("오프라인 모드 — 저장된 화면은 계속 열립니다."); paintSyncChip(); });
 })();

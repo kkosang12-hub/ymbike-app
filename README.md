@@ -87,11 +87,11 @@ v6부터 이 시트 하나만 읽고 씁니다. 옛 `유명바이크 고객앱 D
 - 직원 모드 recommend: `알톤 벤조 20ST → 총 1대 (1층 1)` 처럼 위치별 수량 정상
 - 라이브 앱 `#/home`: 로드+하이브리드+MTB 선택 → `조건에 맞는 51대 중 15대` · 시트 응답을 끊으면 **대체 없이 “매장 재고 시트에 연결하지 못했습니다 / 다시 시도”** 만 표시
 
-## 배포 상태 (2026-12-17 00:45)
+## 배포 상태 (2026-12-18 00:2x)
 
 | 항목 | 값 |
 | --- | --- |
-| 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=51` · 서비스워커 캐시 `ymbike-v52` |
+| 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=53` · 서비스워커 캐시 `ymbike-v54` |
 | Apps Script | 프로젝트 `YMBike 고객앱` (`18U9iiXITwovwzOSCMHzcCeTyqvJhriimorq7jLLbD7GB_p7re3j54K1t`) · 배포 **버전 11 (2026-12-16 22:55)** · 실행 01026007046a@gmail.com · 액세스 모든 사용자 |
 | 웹 앱 URL | `https://script.google.com/macros/s/AKfycbzaNAA1a_LJQ2zs5M56MmvE3Lk0VaxtQEBvepOXpcIOsb1HyPKs8yuA25xkGVJw8HRQOQ/exec` (`config.js`의 `sheetApiUrl`, 그대로) |
 | 시트 | `유명바이크 판매상담 DB` `1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY` (소유 kkosang12, 실행계정 writer) — 재고 탭 이름이 `판매용 재고`(공백)여도 서버가 공백 무시하고 읽습니다 |
@@ -125,6 +125,7 @@ sheet/ymbike_sheet_sync.gs   Apps Script v7 (시트에 붙이는 코드)
 - **상담홈 3단계**는 한 장의 컨피규레이터 카드(`.cx-card`): 큰 키 수치(56px·Spoqa) + 틸 슬라이더 + 드롭다운 알약 · 금액대는 3×2 세그먼트(활성 = 틸) · 장르는 아이콘 붙은 다중 선택 칩(활성 = 틸)
 - **추천 카드**(`.bike-card`): 브랜드 아이브로우 + 굵은 모델명(IBM Plex) + 큰 금액(Spoqa) + 민트 매치 태그 + 2열 헤어라인 스펙 그리드 + 블러시 위치 바 + 틸 `바로 판매등록` + 비교/복사
 - **하단 탭바**는 프로스트 화이트(`backdrop-filter`), 활성 탭은 틸 알약 + 차콜 아이콘
+- **상단 시트 동기화 칩**(`.sync-chip`, 2026-12-18): 헤더 오른쪽에 `시트 연결`(초록) · `동기화 중…`(점멸) · `연결 확인`(주황) · `오프라인`(회색)을 바로 표시합니다. 누르면 `action=boot` 를 즉시 다시 부르고 보고 있던 추천도 새로 받습니다. 직원 토큰이 켜져 있으면 `직` 배지가 붙고, 툴팁에 마지막 동기화 시각·공임표 갱신일이 나옵니다(넓은 화면은 칩에 `· HH:MM` 까지). 390px 폭에서는 설치 버튼이 아이콘만으로 줄어 한 줄을 유지합니다.
 - **넓은 화면(≥900px, 높이≥880px)**: 컨피규레이터는 왼쪽 고정, 추천은 오른쪽에서 스크롤(2단 레이아웃)
 
 ## 참고
