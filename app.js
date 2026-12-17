@@ -437,10 +437,14 @@
                  action=recommend / summary 요청에만 붙여 보냅니다.
      ------------------------------------------------------------ */
   const OPS_URL = String((CFG.ops && CFG.ops.url) || "https://kkosang12-hub.github.io/ymbike-ops/").trim();
+  /* v54: 직원 모드는 없앴지만, 예전 기기에 남아 있는 토큰은 그대로 두고 있을 때만 함께 보냅니다. */
   const STAFF_KEY = "staffToken";
   const STAFF = { token: String(lsGet(STAFF_KEY, "") || "").trim(), ok: false, at: 0, err: "" };
 
-  function staffOn() { return !!STAFF.token; }
+  /* v54: '직원 모드' 구분을 없앴습니다 — 이 앱은 매장에서 쓰는 앱이므로
+     위치별 재고 수량(1층·복층·2층조립·4층박스)과 매장 재고 현황을 처음부터 그대로 보여 줍니다.
+     서버(v9)도 토큰 없이 위치별 수량을 돌려주며, 개인정보·공급가는 어느 응답에도 없습니다. */
+  function staffOn() { return true; }
   function staffSave(v) {
     STAFF.token = String(v || "").replace(/\s+/g, "").trim();
     STAFF.ok = false;
@@ -641,13 +645,13 @@
     }
     /* 넓은 화면에서는 마지막 동기화 시각까지 함께 (모바일은 툴팁 대신 짧게) */
     if (st === "on" && (window.innerWidth || 0) >= 520 && BOOT.at) label += " · " + hhmm(BOOT.at);
-    if (staffOn()) title += STAFF.ok ? " · 직원 모드 켜짐(위치별 재고 표시)" : " · 직원 모드 켜짐(토큰 확인 필요)";
+    title += " · 위치별 재고 수량까지 표시";
 
     chip.setAttribute("data-state", st);
     chip.title = title;
     chip.setAttribute("aria-label", "시트 동기화 상태: " + label + " — " + title);
     if (txt) txt.textContent = label;
-    if (mark) mark.hidden = !staffOn();
+    if (mark) mark.hidden = true;   /* v54: '직' 배지 제거 */
   }
 
   /* 칩을 눌렀을 때 — 시트에 즉시 다시 연결하고 보고 있던 추천도 다시 받습니다. */
@@ -1174,7 +1178,7 @@
     Object.keys(q).forEach(function (k) {
       if (q[k] !== "" && q[k] !== null && q[k] !== undefined) p.push(encodeURIComponent(k) + "=" + encodeURIComponent(q[k]));
     });
-    if (staffOn()) p.push("token=" + encodeURIComponent(STAFF.token));
+    if (STAFF.token) p.push("token=" + encodeURIComponent(STAFF.token));
     p.push("t=" + Date.now());
     return apiUrl("action=recommend&" + p.join("&"));
   }
@@ -1230,7 +1234,7 @@
           FIND.staff = d.staff === true;
           STAFF.ok = d.staff === true;
           STAFF.at = Date.now();
-          STAFF.err = staffOn() && d.staff !== true ? "토큰이 맞지 않아 위치 정보가 빠졌습니다." : "";
+          STAFF.err = d.staff !== true ? "위치 정보가 빠졌습니다." : "";
           FIND.loading = false;
           FIND.error = false;
           FIND.errMsg = "";
@@ -1253,7 +1257,7 @@
     if (cnt) cnt.textContent = FIND.items.length ? FIND.items.length + "대" : "";
     const sr = $(".sc-status .ss-r");
     if (sr && staffOn()) {
-      sr.textContent = FIND.staff ? "직원 모드 · 위치 표시" : (FIND.source ? "토큰 확인 필요" : "직원 모드 확인 중");
+      sr.textContent = FIND.staff ? "위치별 수량 표시" : (FIND.source ? "매장 시트 재고" : "매장 시트 확인 중");
     }
   }
 
@@ -1313,7 +1317,7 @@
 
     h += stockFlat
       ? '<div class="bc-loc has">' + ic("box") + "<b>" + esc(stockFlat) + "</b></div>"
-      : '<div class="bc-loc">' + ic("box") + "<span>매장 보유 · 위치별 수량은 직원 모드에서</span></div>";
+      : '<div class="bc-loc">' + ic("box") + "<span>매장 보유</span></div>";
 
     h += '<div class="bc-acts">' +
       '<a class="btn bc-sale" href="' + esc(opsSaleHref(it)) + '" target="_blank" rel="noopener">' + ic("cart") + "바로 판매등록</a>" +
@@ -1372,9 +1376,9 @@
     const more = FIND.total > FIND.items.length;
     h += '<div class="res-bar"><span class="rb-l">조건에 맞는 <b>' + FIND.total + "</b>대 중 " + FIND.items.length + "대" +
       (more ? " · 위에서부터 우선순위" : "") + "</span>" +
-      '<span class="rb-r">' + (FIND.staff ? "직원 모드 · 위치 표시" : "매장 시트 재고") + "</span></div>";
+      '<span class="rb-r">' + (FIND.staff ? "위치별 수량 표시" : "매장 시트 재고") + "</span></div>";
     if (staffOn() && !FIND.staff) {
-      h += '<div class="note warn mt8">' + ic("alert") + '<div>직원 토큰이 맞지 않아 <b>위치별 재고 수량</b>이 빠졌습니다. <a href="#/f/setup" style="text-decoration:underline">설정</a>에서 토큰을 확인하세요.</div></div>';
+      h += '<div class="note warn mt8">' + ic("alert") + '<div>시트가 <b>위치별 재고 수량</b>을 보내지 않았습니다. 잠시 후 다시 시도하세요.</div></div>';
     }
     h += '<div class="bike-list">' + FIND.items.map(findCardHTML).join("") + "</div>";
     if (FIND.total > FIND.items.length && FIND.items.length < 30) {
@@ -1488,9 +1492,7 @@
 
     /* 실재고 연결 상태 — 살아 있는 시트 상태 필 */
     h += '<div class="sc-status"><span class="ss-dot"></span><span class="ss-t">매장 실재고에서 찾습니다</span>' +
-      '<span class="ss-r">' + (staffOn()
-        ? (FIND.staff ? "직원 모드 · 위치 표시" : "직원 모드 확인 중")
-        : '<a href="#/f/setup">직원 모드 켜기</a>') + "</span></div>";
+      '<span class="ss-r">' + (FIND.staff ? "위치별 수량 표시" : "매장 시트 재고") + "</span></div>";
 
     /* 바이크 컨피규레이터 — 3단계를 한 장의 카드에 */
     h += '<div class="cx-body">';
@@ -1845,7 +1847,7 @@
     return [
       { t: "판매상담", items: [
         { href: "#/home", icon: "route", t: "상담 홈", s: "손님 키·예산·장르로 바로 추천" },
-        { href: "#/f/inventory", icon: "box", t: "매장 재고 현황", s: staffOn() ? "카테고리별 보유 대수·위치" : "직원 모드에서 열립니다", cnt: staffOn() ? "ON" : "" },
+        { href: "#/f/inventory", icon: "box", t: "매장 재고 현황", s: "카테고리별 보유 대수·위치" },
         { href: "#/f/compare", icon: "compare", t: "비교함", s: "최대 3대 나란히", cnt: n ? n + "/3" : "" },
         { href: "#/f/inquiry", icon: "copy", t: "문의 · 예약 접수", s: "손님 요청을 시트 ‘앱접수’로" }
       ] },
@@ -1865,7 +1867,7 @@
       ] },
       { t: "앱", items: [
         { href: OPS_URL, icon: "cart", t: "YMBike OPS", s: "판매·정비 업무 기록", ext: true },
-        { href: "#/f/setup", icon: "gear", t: "설정 · 직원 모드", s: staffOn() ? (STAFF.ok ? "토큰 확인됨" : "토큰 확인 필요") : "토큰을 넣으면 위치 표시" }
+        { href: "#/f/setup", icon: "gear", t: "설정", s: "연결 상태 · 앱 설치" }
       ] }
     ];
   }
@@ -3713,14 +3715,14 @@
   }
 
   /* ============================================================
-     화면: 매장 재고 현황 (직원 모드 전용)
+     화면: 매장 재고 현황 (누구나 바로 — 위치별 수량 포함)
      action=summary — 카테고리별 모델·보유 대수, 위치별 합계
      ============================================================ */
   const INV = { data: null, loading: false, err: "", at: 0 };
 
   function loadInvSummary(force) {
     if (!SHOP_API) { INV.err = "시트 주소가 설정되지 않았습니다."; return; }
-    if (!staffOn()) { INV.err = "직원 모드가 꺼져 있습니다."; return; }
+
     if (INV.loading) return;
     if (!force && INV.at && (Date.now() - INV.at) < 30000) return;
     INV.loading = true;
@@ -3761,10 +3763,9 @@
   const CAT_GENRE = { "로드": "road", "MTB": "mtb", "하이브리드": "hybrid", "여성용": "hybrid", "픽시": "hybrid", "접이식": "folding", "아동용": "kids", "주니어": "kids", "전기자전거": "ebike" };
 
   function pageInventory() {
-    let h = pageHead("매장 재고 현황", "재고관리표 ver2 · 직원 모드", "inventory");
-    if (!SHOP_API || !staffOn()) {
-      h += '<div class="note warn">' + ic("alert") + "<div><b>직원 모드가 꺼져 있습니다.</b> 설정에서 직원 토큰을 한 번 넣으면 위치별 재고 수량까지 볼 수 있습니다.</div></div>" +
-        '<a class="btn btn-dark btn-block mt10" href="#/f/setup">' + ic("gear") + "설정에서 직원 모드 켜기</a>";
+    let h = pageHead("매장 재고 현황", "재고관리표 ver2 · 실시간", "inventory");
+    if (!SHOP_API) {
+      h += '<div class="note warn">' + ic("alert") + "<div><b>매장 시트 주소가 없습니다.</b> config.js의 sheetApiUrl을 확인하세요.</div></div>";
       return h;
     }
     const d = INV.data;
@@ -3832,7 +3833,7 @@
   }
 
   /* ============================================================
-     화면: 설정 (직원 모드 · 연결 상태)
+     화면: 설정 (연결 상태 · 앱)
      ============================================================ */
   function verifyStaff() {
     if (!staffOn()) { toast("직원 토큰을 먼저 입력하세요."); return; }
@@ -3843,7 +3844,7 @@
         STAFF.ok = !!(d && d.ok);
         STAFF.err = STAFF.ok ? "" : ((d && d.error === "unauthorized") ? "토큰이 맞지 않습니다." : "확인하지 못했습니다.");
         if (STAFF.ok) { INV.data = d; INV.at = Date.now(); }
-        toast(STAFF.ok ? "직원 모드 확인 — 위치별 재고가 표시됩니다." : STAFF.err);
+        toast(STAFF.ok ? "매장 시트 연결 확인 — 위치별 재고가 표시됩니다." : STAFF.err);
         render();
       })
       .catch(function () {
@@ -3854,8 +3855,7 @@
   }
 
   function pageSetup() {
-    const st = !staffOn() ? { cls: "neutral", t: "꺼짐" } : (STAFF.ok ? { cls: "ok", t: "확인됨" } : { cls: "warn", t: "확인 필요" });
-    let h = pageHead("설정", "화면 · 직원 모드 · 연결 상태", "setup");
+    let h = pageHead("설정", "화면 · 연결 상태", "setup");
 
     h += '<div class="card"><div class="card-title"><span class="dot"></span>글씨 크기' +
       '<span class="badge ok" style="margin-left:auto" data-fs-now>' + esc(fontLabel(fontScale())) + "</span></div>" +
@@ -3864,16 +3864,9 @@
       '<div class="fs-preview">손님 키 <b>173</b>cm · 예산 <b>120만</b>원 · 재고 <b>3</b>대 · 권장 프레임 <b>52</b></div>' +
       "</div>";
 
-    h += '<div class="card"><div class="card-title"><span class="dot"></span>직원 모드' +
-      '<span class="badge ' + st.cls + '" style="margin-left:auto">' + st.t + "</span></div>" +
-      '<div class="tiny muted mt6">직원 토큰을 넣으면 추천 카드에 <b>1층 · 복층 · 2층조립 · 4층박스</b> 위치별 재고 수량이 표시됩니다. 토큰은 <b>이 기기에만</b> 저장되고 공개 앱에는 들어가지 않습니다.</div>' +
-      '<div class="field mt10"><label>직원 토큰</label><input id="staffToken" type="password" autocomplete="off" spellcheck="false" placeholder="토큰을 붙여넣으세요" value="' + esc(STAFF.token) + '"></div>' +
-      '<div class="flex gap6 wrap">' +
-      '<button class="btn btn-dark btn-sm" type="button" data-act="staff-save">' + ic("check") + "저장" + "</button>" +
-      '<button class="btn btn-light btn-sm" type="button" data-act="staff-test">' + ic("shield") + "확인" + "</button>" +
-      (staffOn() ? '<button class="btn btn-light btn-sm" type="button" data-act="staff-clear">' + ic("trash") + "지우기" + "</button>" : "") +
-      "</div>" +
-      (STAFF.err ? '<div class="tiny mt6" style="color:#b91c1c">' + esc(STAFF.err) + "</div>" : "") +
+    h += '<div class="card"><div class="card-title"><span class="dot"></span>재고 표시' +
+      '<span class="badge ok" style="margin-left:auto">위치별</span></div>' +
+      '<div class="tiny muted mt6">추천 카드와 매장 재고 현황에 <b>1층 · 복층 · 2층조립 · 4층박스</b> 위치별 수량이 항상 표시됩니다. 따로 켜는 설정은 없습니다.</div>' +
       "</div>";
 
     h += '<div class="card"><div class="card-title"><span class="dot"></span>매장 시트 연결</div>' +
@@ -3896,7 +3889,7 @@
       '<button class="btn btn-light btn-sm" type="button" data-act="install">' + ic("download") + "홈 화면에 설치" + "</button>" +
       '<button class="btn btn-danger btn-sm" type="button" data-act="clear-data">' + ic("trash") + "이 기기 데이터 초기화" + "</button>" +
       "</div>" +
-      '<div class="tiny muted mt8">초기화하면 직원 토큰·상담 조건·내 차고 기록이 이 기기에서 지워집니다. 시트의 기록은 그대로 남습니다.</div></div>';
+      '<div class="tiny muted mt8">초기화하면 상담 조건·내 차고 기록이 이 기기에서 지워집니다. 시트의 기록은 그대로 남습니다.</div></div>';
 
     h += '<div class="note mt12">' + ic("shield") + "<div>매장 손님의 이름·연락처는 이 화면에서 다루지 않습니다. 판매 기록은 YMBike OPS에서만 저장됩니다.</div></div>";
     return h;
@@ -4045,12 +4038,12 @@
       return;
     }
 
-    /* --- 직원 모드 · 설정 --- */
+    /* --- 설정(시트 연결) --- */
     if (act === "staff-save") {
       e.preventDefault();
       const v = String(($("#staffToken") || {}).value || "");
       staffSave(v);
-      toast(staffOn() ? "토큰을 저장했습니다. 확인 중…" : "직원 모드를 껐습니다.");
+      toast("저장했습니다. 확인 중…");
       render();
       if (staffOn()) verifyStaff();
       return;
@@ -4061,7 +4054,7 @@
       staffSave("");
       STAFF.ok = false; STAFF.err = "";
       INV.data = null;
-      toast("직원 모드를 껐습니다.");
+      toast("토큰을 지웠습니다.");
       render();
       return;
     }
