@@ -3878,7 +3878,7 @@
 
     h += '<div class="card"><div class="card-title"><span class="dot"></span>매장 시트 연결</div>' +
       '<div class="kv"><span class="k">시트 API</span><span class="v">' + (SHOP_API ? "설정됨" : "없음") + "</span></div>" +
-      '<div class="kv"><span class="k">부팅 동기화</span><span class="v">' + (BOOT.tried ? (BOOT.ok ? "정상 · " + (BOOT.ms || 0) + "ms" : "실패") : "대기") + "</span></div>" +
+      '<div class="kv"><span class="k">부팅 동기화</span><span class="v">' + (BOOT.syncing ? "확인 중…" : BOOT.tried ? (BOOT.ok ? "정상 · " + (BOOT.ms || 0) + "ms" : "실패") : "대기") + "</span></div>" +
       '<div class="kv"><span class="k">마지막 동기화</span><span class="v">' + (BOOT.at ? hhmm(BOOT.at) : "-") + "</span></div>" +
       '<div class="kv"><span class="k">공임표 갱신</span><span class="v">' + esc(BOOT.updated || "-") + "</span></div>" +
       '<div class="kv"><span class="k">추천 방식</span><span class="v">' + (FIND.source === "live" ? "매장 시트 실재고" : FIND.error ? "시트 연결 실패" : "-") + "</span></div>" +
