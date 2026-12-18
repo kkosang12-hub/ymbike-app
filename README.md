@@ -47,7 +47,7 @@ https://kkosang12-hub.github.io/ymbike-ops/#/sale?brand=<브랜드>&model=<모�
 - **그래도 내보내지 않는 것**: 손님 이름·연락처(앱접수·고객등록·출고등록), 공급가·비고·MY·SKU·위치확인 같은 내부 열, 전체 재고 목록. 응답은 모델·브랜드·카테고리·사이즈·색상·판매가·권장키·스펙·위치별 수량뿐입니다.
 - 예전 기기에 `staffToken`이 남아 있어도 무해합니다. 앱은 그 값이 있을 때만 `token=`을 덧붙여 보내고, 서버는 이를 무시합니다.
 
-## 서버 (Google Apps Script v7)
+## 서버 (Google Apps Script v10)
 
 시트: **유명바이크 판매상담 DB** (`1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY`) — 판매상담 앱 전용 시트
 
@@ -58,8 +58,9 @@ https://kkosang12-hub.github.io/ymbike-ops/#/sale?brand=<브랜드>&model=<모�
 | `출고인증`·`출고등록` | 출고 코드 대장 / 앱 인증 기록 |
 | `앱접수`·`고객등록` | 문의·예약 / 손님 간편 등록 (이름·연락처는 이 두 탭에만) |
 
-**v8부터 재고는 YMBike OPS와 같은 시트·같은 탭**(`유명바이크 업무관리 DB 시험판 > 재고관리표 ver2`)을 **읽기 전용**으로 봅니다. 이 시트에는 아무것도 쓰지 않습니다(탭 추가·수식 수정 없음).
-공임표·출고인증·출고등록·앱접수·고객등록은 `유명바이크 판매상담 DB`에 그대로 두고, 업무관리 시트를 못 열 때만 예비로 `판매용 재고`→옛 `재고관리표 ver2`를 읽습니다.
+**v10부터 재고는 YMBike OPS와 같은 새 시트**(`유명바이크 2026 업무일지_V3.0_이전백업 > 재고관리표 ver2`, 탭 523모델행·715대, 스크립트 집계 234종·740대)를 **읽기 전용**으로 봅니다. 이 시트에는 아무것도 쓰지 않습니다(탭 추가·수식 수정 없음).
+공임표·출고인증·출고등록·앱접수·고객등록은 `유명바이크 판매상담 DB`에 그대로 두고, 재고 원본 시트를 못 열 때만 예비로 `판매용 재고`→옛 `재고관리표 ver2`를 읽습니다.
+(v8~v9는 `유명바이크 업무관리 DB 시험판 > 재고관리표 ver2`를 봤습니다. v10에서 `DB_BOOK_ID`를 새 시트로 바꾸고 CacheService 키를 `ymb:v10:`으로 올렸습니다.)
 
 | 엔드포인트 | 응답 |
 | --- | --- |
@@ -84,16 +85,23 @@ v9부터는 항상 포함: `locations { f1, loft, f2, box4, total }`, `stockNote
 - recommend(토큰 없이): `VLLU 솔리더스 → locations {f1:1, loft:1}, stockNote "총 2대 (1층 1 · 복층 1)"` 처럼 위치별 수량 정상
 - 라이브 앱 `#/home`: 로드+하이브리드+MTB 선택 → `조건에 맞는 51대 중 15대` · 시트 응답을 끊으면 **대체 없이 “매장 재고 시트에 연결하지 못했습니다 / 다시 시도”** 만 표시
 
-## 배포 상태 (2026-12-18 00:4x)
+## 배포 상태 (2026-12-18 13:12)
 
 | 항목 | 값 |
 | --- | --- |
-| 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=55` · 서비스워커 캐시 `ymbike-v56` |
-| Apps Script | 프로젝트 `YMBike 고객앱` (`18U9iiXITwovwzOSCMHzcCeTyqvJhriimorq7jLLbD7GB_p7re3j54K1t`) · 배포 **버전 13 (2026-12-18 00:40)** · 실행 01026007046a@gmail.com · 액세스 모든 사용자 |
+| 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=56` · 서비스워커 캐시 `ymbike-v57` |
+| Apps Script | 프로젝트 `YMBike 고객앱` (`18U9iiXITwovwzOSCMHzcCeTyqvJhriimorq7jLLbD7GB_p7re3j54K1t`) · 배포 **버전 14 (2026-12-18 13:11)** · 실행 01026007046a@gmail.com · 액세스 모든 사용자 |
 | 웹 앱 URL | `https://script.google.com/macros/s/AKfycbzaNAA1a_LJQ2zs5M56MmvE3Lk0VaxtQEBvepOXpcIOsb1HyPKs8yuA25xkGVJw8HRQOQ/exec` (`config.js`의 `sheetApiUrl`, 그대로 — 주소 바꾸지 않았습니다) |
-| 재고 원본 | `유명바이크 업무관리 DB 시험판` `1EwW4cT69Lfk64CPeR99_8BqL3QQ5Itqj1CXgKUpv-ls` > `재고관리표 ver2` (YMBike OPS와 같은 탭 · 읽기 전용) |
+| 재고 원본 | `유명바이크 2026 업무일지_V3.0_이전백업` `1hCmwv6QSTEP6OQeyYXBnT0encOOr36WBHTpW4Ywy15w` > `재고관리표 ver2` (YMBike OPS와 같은 탭 · 읽기 전용 · 탭 523모델행 715대, 스크립트 표시 234종 740대) |
 | 보조 시트 | `유명바이크 판매상담 DB` `1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY` — 공임표(현재 없음 → 앱 내장 공임표)·출고인증·출고등록·앱접수·고객등록, 예비 재고 `판매용 재고`(공백 무시) |
-| 코드판 | `sheet/ymbike_sheet_sync.gs` (v9) |
+| 코드판 | `sheet/ymbike_sheet_sync.gs` (v10) |
+
+### 시트 교체 확인 (2026-12-18 13:11 · 서버 v10)
+
+- `action=boot` — `version: 10`, `updated` 2026-12-18 13:11:33 (따뜻한 캐시 0.9~1.1초)
+- `action=summary` — **234종 · 740대** (1층 223 · 복층 112 · 2층조립 207 · 4층박스 198). 옛 시트(235종 · 741대)에서 헐리우드 `익스프레스2`(복층 1대)와 `익스페디션3`(0대) 2줄이 빠진 새 시트 결과와 일치합니다. (시트의 숫자 아닌 수량칸 25개를 스크립트 `num_()`가 숫자로 읽어, 단순 합계 715대보다 25대 많게 집계되는 건 옛 시트와 같은 기존 동작입니다.)
+- `action=recommend` — 로드·175cm **58대**(30대 반환, 옛 시트와 동일 구성), MTB+전기자전거·170cm 159대, 아동용+주니어·130cm 75대
+- 라이브 `#/f/inventory` — 보유 대수 **740대** · 모델 수 **234종**, 헤더 `시트 연결 · 13:12`
 
 코드를 고친 뒤에는 Apps Script에서 **배포 → 배포 관리 → 수정 → 버전: 새 버전** 으로 다시 배포해야 반영됩니다.
 편집기에서는 `테스트_부팅()` · `테스트_추천()` · `테스트_추천_장르여러개()` · `테스트_추천_직원()` · `테스트_요약()`으로 확인할 수 있습니다.

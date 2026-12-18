@@ -1,17 +1,20 @@
 /* ============================================================================
-   유명바이크(YMBike) 판매상담 앱 ↔ 구글 시트 연동  —  Google Apps Script   (v9)
+   유명바이크(YMBike) 판매상담 앱 ↔ 구글 시트 연동  —  Google Apps Script   (v10)
    ----------------------------------------------------------------------------
    ※ 이 파일은 "구글 시트에 붙이는 코드"입니다. 유명바이크 앱(웹앱)에 넣는 코드가 아닙니다.
+   ※ [v10] 재고 원본 시트를 YMBike OPS와 같은 새 시트로 교체했습니다(2026-12-18).
+      · 읽기: '유명바이크 2026 업무일지_V3.0_이전백업 > 재고관리표 ver2' — 이 시트에는 아무것도 쓰지 않음
+      · CacheService 키 접두사를 v10으로 올림(옛 시트 재고 캐시와 충돌 방지)
+      · 쓰기·보조 표는 그대로 '유명바이크 판매상담 DB' (공임표·출고인증·출고등록·앱접수·고객등록)
    ※ [v9] '직원 모드'를 없앴습니다 — 위치별 수량(locations)·재고 현황(summary)이 토큰 없이 열립니다.
       · 아래 PUBLIC_STOCK_ = false 로 바꿔 재배포하면 예전처럼 토큰이 있어야만 열립니다(앱 수정 불필요).
    ※ [v8] 재고는 YMBike OPS(직원 업무관리 앱)와 같은 시트·같은 탭을 읽습니다(읽기 전용).
-      · 읽기: '유명바이크 업무관리 DB 시험판 > 재고관리표 ver2' — 이 시트에는 아무것도 쓰지 않음
       · 쓰기·보조 표: '유명바이크 판매상담 DB' — 공임표·출고인증·출고등록·앱접수·고객등록
         (업무관리 시트를 못 열 때만 예비로 판매용재고를 읽습니다)
       · 토큰 없이 부르면 손님용 공개 정보만 (재고 수량·위치 없음)
       · 매장 직원 토큰을 함께 보내면 1층/복층/2층조립/4층박스 위치별 수량까지 반환 (판매상담용)
 
-   [v9 공개 엔드포인트 — doGet]
+   [v10 공개 엔드포인트 — doGet]
    · ?action=boot                  → 공임표(6행) + 갱신시각 만. 아주 작은 응답 (CacheService 캐시)
    · ?action=recommend&cat=로드,하이브리드
                                    → 재고관리표 ver2에서 총재고>0 인 차량만 걸러
@@ -59,10 +62,10 @@ const SHEET_CUSTOMERS = '고객등록';
 const SHEET_DELIVERY  = '출고인증';   // 출고 코드 대장 (유명바이크 발급)
 const SHEET_ACTIVATE  = '출고등록';   // 손님이 앱에서 인증한 기록
 
-/* ---------------- 판매상담 앱 전용 시트 (v7) ----------------
-   유명바이크 판매상담 DB — 이 시트 하나만 읽고 씁니다.
-   https://docs.google.com/spreadsheets/d/1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY/edit */
-const DB_BOOK_ID   = '1EwW4cT69Lfk64CPeR99_8BqL3QQ5Itqj1CXgKUpv-ls';
+/* ---------------- 재고 원본 시트 (v10) ----------------
+   유명바이크 2026 업무일지_V3.0_이전백업 — YMBike OPS 와 같은 새 시트, '재고관리표 ver2'만 읽기 전용으로 봅니다.
+   https://docs.google.com/spreadsheets/d/1hCmwv6QSTEP6OQeyYXBnT0encOOr36WBHTpW4Ywy15w/edit */
+const DB_BOOK_ID   = '1hCmwv6QSTEP6OQeyYXBnT0encOOr36WBHTpW4Ywy15w';
 const DB_INVENTORY = '재고관리표 ver2';   // v8: YMBike OPS 와 같은 탭 (읽기 전용)
 
 /* 예비: 전용 시트에 '판매용재고' 탭이 아직 없을 때만 옛 업무관리 시트에서 읽습니다 */
@@ -227,7 +230,7 @@ function readFees_() {
 
 function getBoot_() {
   const cache = scriptCache_();
-  const key = 'ymb:v9:boot';
+  const key = 'ymb:v10:boot';
   if (cache) {
     try {
       const hit = cache.get(key);
@@ -237,7 +240,7 @@ function getBoot_() {
   const fees = readFees_();
   const body = {
     ok: true,
-    version: 9,
+    version: 10,
     updated: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'),
     countFees: fees.length,
     fees: fees
@@ -369,14 +372,14 @@ function chunkItems_(arr, maxLen) {
 
 function getSanitizedInventory_() {
   const cache = scriptCache_();
-  const metaKey = 'ymb:v9:inv:meta';
+  const metaKey = 'ymb:v10:inv:meta';
   if (cache) {
     try {
       const metaTxt = cache.get(metaKey);
       if (metaTxt) {
         const meta = JSON.parse(metaTxt);
         const keys = [];
-        for (let i = 0; i < meta.n; i++) keys.push('ymb:v9:inv:' + i);
+        for (let i = 0; i < meta.n; i++) keys.push('ymb:v10:inv:' + i);
         const got = cache.getAll(keys);
         let ok = true, all = [];
         for (let i = 0; i < meta.n; i++) {
@@ -393,7 +396,7 @@ function getSanitizedInventory_() {
     try {
       const chunks = chunkItems_(arr, CACHE_CHUNK);
       const map = {};
-      for (let i = 0; i < chunks.length; i++) map['ymb:v9:inv:' + i] = chunks[i];
+      for (let i = 0; i < chunks.length; i++) map['ymb:v10:inv:' + i] = chunks[i];
       cache.putAll(map, CACHE_TTL_INV);
       cache.put(metaKey, JSON.stringify({ n: chunks.length }), CACHE_TTL_INV);
     } catch (ignore) {}
@@ -840,7 +843,7 @@ function getRecommend_(params) {
     q.genre, (q.catList || []).join(','), q.height, q.inseam, q.posture, q.budget, q.bMin, q.bMax, q.limit,
     q.brake, q.material, q.size, q.frame, staff ? 'S' : 'P'
   ].join('|');
-  const ck = 'ymb:v9:rec:' + digest_(keyObj);
+  const ck = 'ymb:v10:rec:' + digest_(keyObj);
   const cache = scriptCache_();
   if (cache) {
     try {
@@ -879,7 +882,7 @@ function getSummary_(params) {
     return json_({ ok: false, staff: false, error: 'unauthorized' });
   }
   const cache = scriptCache_();
-  const ck = 'ymb:v9:sum';
+  const ck = 'ymb:v10:sum';
   if (cache) {
     try {
       const hit = cache.get(ck);
@@ -968,7 +971,7 @@ function doGet(e) {
   return json_({
     ok: true,
     service: 'YMBike 판매상담 앱 시트 연동',
-    version: 9,
+    version: 10,
     actions: ['boot', 'recommend', 'summary', 'delivery']
   });
 }
