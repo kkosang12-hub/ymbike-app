@@ -143,7 +143,8 @@
     sliders: '<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>',
     ruler: '<path d="M3.6 14.4l10.8-10.8 6 6-10.8 10.8z"/><path d="M7.2 10.8l2 2M10.2 7.8l2 2M13.2 4.8l2 2"/>',
     tool: '<rect x="3.6" y="5.2" width="16.8" height="15" rx="2.6"/><path d="M8 3.2v4M16 3.2v4M3.6 10.2h16.8"/><path d="M9.2 14.6l1.9 1.9 3.6-3.6"/>',
-    stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>'
+    stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
+    sales: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'
   };
   function ic(name, size) {
     return '<svg viewBox="0 0 24 24" aria-hidden="true"' + (size ? ' style="width:' + size + 'px;height:' + size + 'px"' : "") + ">" + (ICONS[name] || "") + "</svg>";
@@ -652,6 +653,19 @@
     chip.setAttribute("aria-label", "시트 동기화 상태: " + label + " — " + title);
     if (txt) txt.textContent = label;
     if (mark) mark.hidden = true;   /* v54: '직' 배지 제거 */
+    /* v57: 데스크톱 사이드바 하단의 동기화 상태도 같은 값으로 맞춥니다. */
+    const railBtn = $("#railSync"), railTxt = $("#railSyncTxt");
+    if (railBtn) {
+      let rlabel = "연결 확인 중";
+      if (st === "idle") rlabel = "시트 미연결";
+      else if (st === "off") rlabel = "오프라인";
+      else if (st === "syncing") rlabel = "동기화 중…";
+      else if (st === "on") rlabel = "시트 연결" + (BOOT.at ? " · " + hhmm(BOOT.at) : "");
+      else if (st === "warn") rlabel = "연결 확인";
+      railBtn.setAttribute("data-state", st);
+      railBtn.title = title;
+      if (railTxt) railTxt.textContent = rlabel;
+    }
   }
 
   /* 칩을 눌렀을 때 — 시트에 즉시 다시 연결하고 보고 있던 추천도 다시 받습니다. */
@@ -1847,6 +1861,7 @@
     return [
       { t: "판매상담", items: [
         { href: "#/home", icon: "route", t: "상담 홈", s: "손님 키·예산·장르로 바로 추천" },
+        { href: "#/f/sales", icon: "sales", t: "판매 내역", s: "자전거판매 현황표 · 직원 토큰" },
         { href: "#/f/inventory", icon: "box", t: "매장 재고 현황", s: "카테고리별 보유 대수·위치" },
         { href: "#/f/compare", icon: "compare", t: "비교함", s: "최대 3대 나란히", cnt: n ? n + "/3" : "" },
         { href: "#/f/inquiry", icon: "copy", t: "문의 · 예약 접수", s: "손님 요청을 시트 ‘앱접수’로" }
@@ -3806,6 +3821,279 @@
   }
 
   /* ============================================================
+     화면: 판매 내역 (#/f/sales) — 자전거판매 현황표 · 최신순
+     · 고객 이름·연락처·매출이 있으므로 서버 action=sales 는 직원 토큰 필수
+     · 토큰은 YMBike OPS 와 같은 값 — 이 기기(localStorage)에만 저장
+     ============================================================ */
+  const SALES = { data: null, loading: false, err: "", at: 0, updated: "", q: "", status: "", limit: 30, editToken: false, authFail: false };
+  const SALES_STATUS_ORDER = ["출고완료", "출고대기", "입고대기", "계약완료", "상담중", "취소"];
+
+  function salesWon(n) { return Number(n || 0).toLocaleString("ko-KR") + "원"; }
+  function salesShortDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    return m ? Number(m[2]) + "." + Number(m[3]) : "";
+  }
+  function salesStatusClass(st) {
+    if (st === "출고완료") return "st-done";
+    if (st === "출고대기") return "st-wait";
+    if (st === "입고대기") return "st-in";
+    if (st === "계약완료") return "st-contract";
+    if (st === "상담중") return "st-consult";
+    if (st === "취소") return "st-cancel";
+    return "st-in";
+  }
+  function salesFlat(s) {
+    return String(s == null ? "" : s).replace(/\r/g, "").replace(/\s*\n\s*/g, " · ").replace(/[ \t]+/g, " ").trim();
+  }
+  function salesNorm(o) {
+    o = o || {};
+    return {
+      date: String(o.date || ""), dateText: String(o.dateText || ""), due: String(o.due || ""), dueText: String(o.dueText || ""),
+      doneAt: String(o.doneAt || ""), status: String(o.status || ""), statusRaw: String(o.statusRaw || ""),
+      brand: String(o.brand || ""), model: String(o.model || ""), content: String(o.content || ""),
+      memo: String(o.memo || ""), name: String(o.name || ""), phone: String(o.phone || ""),
+      total: Number(o.total) || 0, paid: Number(o.paid) || 0, balance: Number(o.balance) || 0,
+      note: String(o.note || "")
+    };
+  }
+
+  function loadSales(force) {
+    if (!SHOP_API) { SALES.err = "시트 주소가 설정되지 않았습니다."; return; }
+    if (!STAFF.token) return;
+    if (SALES.loading) return;
+    if (!force && SALES.at && (Date.now() - SALES.at) < 30000) return;
+    SALES.loading = true;
+    let ctl = null, timer = 0;
+    const opts = { method: "GET", cache: "no-store" };
+    try {
+      ctl = new AbortController();
+      opts.signal = ctl.signal;
+      timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 12000);
+    } catch (e) {}
+    let url = apiUrl("action=sales&token=" + encodeURIComponent(STAFF.token) + "&t=" + Date.now());
+    if (force) url += "&fresh=1";
+    fetch(url, opts)
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        clearTimeout(timer);
+        SALES.loading = false;
+        SALES.at = Date.now();
+        if (d && d.ok && Array.isArray(d.items)) {
+          SALES.data = d.items.map(salesNorm);
+          SALES.updated = String(d.updated || "");
+          SALES.err = "";
+          SALES.authFail = false;
+          STAFF.ok = true;
+          STAFF.err = "";
+        } else if (d && d.error === "unauthorized") {
+          SALES.data = null;
+          SALES.authFail = true;
+          SALES.err = "직원 토큰이 맞지 않습니다. YMBike OPS와 같은 토큰을 다시 입력해 주세요.";
+        } else {
+          SALES.data = null;
+          SALES.authFail = false;
+          SALES.err = (d && d.message) ? String(d.message) : "판매 내역을 받지 못했습니다.";
+        }
+        if ($("#salesList")) paintSalesList();
+        redrawIfIdle();
+      })
+      .catch(function () {
+        clearTimeout(timer);
+        SALES.loading = false;
+        SALES.at = Date.now();
+        SALES.err = "판매 내역 서버에 연결하지 못했습니다. 잠시 후 다시 시도하세요.";
+        if ($("#salesList")) paintSalesList();
+        redrawIfIdle();
+      });
+  }
+
+  function salesStatusCounts(items) {
+    const map = {};
+    items.forEach(function (it) { map[it.status] = (map[it.status] || 0) + 1; });
+    return SALES_STATUS_ORDER.filter(function (st) { return map[st]; }).map(function (st) { return { st: st, n: map[st] }; });
+  }
+
+  function salesFiltered() {
+    const items = SALES.data || [];
+    const q = String(SALES.q || "").trim().toLowerCase();
+    const toks = q.split(/\s+/).filter(Boolean);
+    const out = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (SALES.status && it.status !== SALES.status) continue;
+      if (toks.length) {
+        const hay = [it.name, it.phone, it.phone.replace(/[^0-9]/g, ""), it.brand, it.model, it.content, it.memo, it.note, it.status, it.statusRaw, it.date].join(" ").toLowerCase();
+        let ok = true;
+        for (let t = 0; t < toks.length; t++) {
+          if (hay.indexOf(toks[t]) < 0) { ok = false; break; }
+        }
+        if (!ok) continue;
+      }
+      out.push(i);
+    }
+    return out;
+  }
+
+  function salesRowHTML(i) {
+    const it = SALES.data[i];
+    if (!it) return "";
+    const flat = salesFlat(it.model);
+    const extra = salesFlat(it.note || it.content || it.memo || "");
+    return '<button type="button" class="sales-row" data-act="sales-open" data-i="' + i + '">' +
+      '<div class="sr-main">' +
+        '<div class="sr-top"><span class="sr-name">' + esc(it.name || "고객 미기재") + '</span>' +
+        '<span class="sales-badge ' + salesStatusClass(it.status) + '">' + esc(it.status) + '</span>' +
+        (it.balance > 0 ? '<span class="sales-due">잔금 ' + esc(salesWon(it.balance)) + '</span>' : '') +
+        '</div>' +
+        (it.brand ? '<span class="sr-brand">' + esc(it.brand) + '</span>' : '') +
+        '<div class="sr-model">' + esc(flat || "모델 미기재") + '</div>' +
+        (extra ? '<span class="sr-meta">' + esc(extra) + '</span>' : '') +
+      '</div>' +
+      '<div class="sr-right">' +
+        '<span class="sr-amt' + (it.total ? "" : " zero") + '">' + esc(it.total ? salesWon(it.total) : "금액 없음") + '</span>' +
+        '<span class="sr-date">' + esc(it.date ? salesShortDate(it.date) : (it.dateText || "-")) + '</span>' +
+      '</div>' +
+    '</button>';
+  }
+
+  function paintSalesList() {
+    const box = $("#salesList");
+    if (!box || !SALES.data) return;
+    const idx = salesFiltered();
+    const shown = idx.slice(0, SALES.limit);
+    let sumAmt = 0;
+    idx.forEach(function (i) { if (SALES.data[i] && SALES.data[i].status !== "취소") sumAmt += SALES.data[i].total; });
+    document.querySelectorAll("#salesChips .chip").forEach(function (c) {
+      c.classList.toggle("active", String(c.getAttribute("data-v") || "") === SALES.status);
+    });
+    const cnt = $("#salesCount");
+    if (cnt) cnt.innerHTML = "<b>" + idx.length + "</b>건" + (idx.length ? ' · 합계 <b class="sales-derived">' + esc(salesWon(sumAmt)) + "</b>" : "");
+    box.innerHTML = shown.length ? shown.map(salesRowHTML).join("") :
+      '<div class="sales-empty"><b>조건에 맞는 판매가 없습니다</b>검색어를 지우거나 다른 상태를 골라 보세요.</div>';
+    const more = $("#salesMore");
+    if (more) {
+      more.innerHTML = idx.length > shown.length
+        ? '<button class="btn btn-light btn-block" type="button" data-act="sales-more">' + (idx.length - shown.length) + '건 더 보기</button>'
+        : "";
+    }
+  }
+
+  function salesStatsHTML(items) {
+    const n = items.length;
+    let done = 0, sumTotal = 0, sumPaid = 0, sumBal = 0, balCnt = 0;
+    items.forEach(function (it) {
+      if (it.status === "출고완료") done++;
+      if (it.status !== "취소") {
+        sumTotal += it.total; sumPaid += it.paid;
+        if (it.balance > 0) { sumBal += it.balance; balCnt++; }
+      }
+    });
+    const latest = items[0];
+    const latestLabel = latest ? (latest.date ? salesShortDate(latest.date) : (latest.dateText || "-")) : "-";
+    const latestSub = latest ? [latest.name || "고객 미기재", salesFlat(latest.model)].filter(Boolean).join(" · ") : "기록 없음";
+    return '<div class="sales-stats"><div class="stat-grid">' +
+      '<div class="stat lime"><div class="k">전체 판매</div><div class="v">' + n + '<small>건</small></div><div class="x">출고완료 ' + done + '건</div></div>' +
+      '<div class="stat money"><div class="k">결제총액 합계</div><div class="v">' + esc(salesWon(sumTotal)) + '</div><div class="x">입금 ' + esc(salesWon(sumPaid)) + '</div></div>' +
+      '<div class="stat"><div class="k">최근 거래</div><div class="v">' + esc(latestLabel) + '</div><div class="x">' + esc(latestSub) + '</div></div>' +
+      '<div class="stat' + (sumBal > 0 ? " money" : "") + '"><div class="k">미수 잔금</div><div class="v">' + esc(salesWon(sumBal)) + '</div><div class="x">' + (balCnt ? balCnt + '건' : '잔금 없음') + '</div></div>' +
+    '</div></div>';
+  }
+
+  function openSalesDetail(i) {
+    const it = SALES.data && SALES.data[i];
+    if (!it) return;
+    const kv = [];
+    kv.push(['상태', '<span class="sales-badge ' + salesStatusClass(it.status) + '">' + esc(it.status) + '</span>']);
+    kv.push(['계약일', esc(it.date || it.dateText || "-")]);
+    if (it.due || it.dueText) kv.push(['예정일', esc(it.due || it.dueText)]);
+    if (it.doneAt) kv.push(['완료 일시', esc(it.doneAt)]);
+    kv.push(['브랜드', esc(it.brand || "-")]);
+    kv.push(['결제총액', esc(it.total ? salesWon(it.total) : "-")]);
+    kv.push(['입금액', esc(it.paid ? salesWon(it.paid) : (it.total ? "0원" : "-"))]);
+    kv.push(['잔금', '<b>' + esc(salesWon(it.balance)) + '</b>']);
+    let html = '<div class="sales-det">' + kv.map(function (r) {
+      return '<div class="kv"><span class="k">' + r[0] + '</span><span class="v">' + r[1] + '</span></div>';
+    }).join("");
+    html += '<div class="sales-det-block"><h3>모델</h3><p>' + esc(it.model || "-") + '</p></div>';
+    if (it.name || it.phone) {
+      html += '<div class="sales-det-block"><h3>고객</h3><p><b>' + esc(it.name || "고객 미기재") + '</b></p>' +
+        (it.phone ? '<a class="sales-det-phone" href="tel:' + esc(String(it.phone).replace(/[^0-9+]/g, "")) + '">' + ic("phone", 14) + esc(it.phone) + '</a>' : '') + '</div>';
+    }
+    if (it.content) html += '<div class="sales-det-block"><h3>내용</h3><p>' + esc(it.content) + '</p></div>';
+    if (it.memo) html += '<div class="sales-det-block"><h3>진행 메모</h3><p>' + esc(it.memo) + '</p></div>';
+    if (it.note) html += '<div class="sales-det-block"><h3>비고</h3><p>' + esc(it.note) + '</p></div>';
+    html += "</div>";
+    openSheet(it.name || "판매 상세", html);
+  }
+
+  function pageSales() {
+    let h = pageHead("판매 내역", "자전거판매 현황표 · 최신순", "sales");
+    if (!SHOP_API) {
+      h += '<div class="note warn">' + ic("alert") + "<div><b>매장 시트 주소가 없습니다.</b> config.js의 sheetApiUrl을 확인하세요.</div></div>";
+      return h;
+    }
+    if (!STAFF.token || SALES.authFail || SALES.editToken) {
+      const editing = SALES.editToken && STAFF.token && !SALES.authFail;
+      h += '<div class="card sales-token-card">' +
+        '<div class="card-title"><span class="dot"></span>' + (editing ? "직원 토큰 변경" : "직원 토큰으로 판매 내역 열기") + '</div>' +
+        '<div class="tiny muted mt6">판매 내역에는 고객 이름·연락처와 매출이 있어 직원 토큰이 있어야 열립니다. <b>YMBike OPS</b>와 같은 토큰을 한 번만 넣으면 이 기기에 저장되고, 다음부터는 자동으로 불러옵니다.</div>' +
+        ((SALES.authFail || SALES.err) ? '<div class="note warn mt10">' + ic("alert") + "<div>" + esc(SALES.err || "직원 토큰이 맞지 않습니다.") + "</div></div>" : "") +
+        '<div class="field mt12"><label for="salesToken">직원 토큰</label>' +
+        '<input type="password" id="salesToken" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="직원 토큰 붙여넣기" aria-label="직원 토큰" /></div>' +
+        '<button class="btn btn-dark btn-block" type="button" data-act="sales-token-save">' + ic("check") + "저장하고 판매 내역 보기</button>" +
+        (editing ? '<button class="btn btn-light btn-block mt8" type="button" data-act="sales-token-cancel">취소</button>' : "") +
+        '<div class="tiny muted mt8">토큰은 이 기기 브라우저에만 저장됩니다. 공개 저장소·시트에는 기록되지 않습니다.</div>' +
+      "</div>";
+      return h;
+    }
+    if (!SALES.data) {
+      if (SALES.loading || !SALES.err) {
+        h += '<div class="card"><div class="flex center gap10"><span class="spin"></span><div><b>판매 내역을 불러오고 있습니다…</b><div class="tiny muted">자전거판매 현황표 · 최신순</div></div></div></div>';
+      } else {
+        h += '<div class="note warn">' + ic("alert") + "<div>" + esc(SALES.err) + "</div></div>" +
+          '<button class="btn btn-dark btn-block mt10" type="button" data-act="sales-reload">' + ic("download") + "다시 불러오기</button>" +
+          '<button class="btn btn-light btn-block mt8" type="button" data-act="sales-token-change">' + ic("gear") + "토큰 다시 입력</button>";
+      }
+      return h;
+    }
+    const items = SALES.data;
+    const sts = salesStatusCounts(items);
+    h += salesStatsHTML(items);
+    h += '<div class="card sales-tools mt12">' +
+      '<div class="sales-search">' + ic("search") + '<input id="salesQ" type="search" placeholder="모델·고객명·연락처·브랜드 검색" autocomplete="off" value="' + esc(SALES.q) + '" aria-label="판매 내역 검색" /></div>' +
+      '<div class="sales-chips" id="salesChips" role="group" aria-label="상태 필터">' +
+        '<button type="button" class="chip' + (SALES.status === "" ? " active" : "") + '" data-act="sales-status" data-v="">전체 <b>' + items.length + '</b></button>' +
+        sts.map(function (s) {
+          return '<button type="button" class="chip' + (SALES.status === s.st ? " active" : "") + '" data-act="sales-status" data-v="' + esc(s.st) + '">' + esc(s.st) + ' <b>' + s.n + '</b></button>';
+        }).join("") +
+      "</div></div>";
+    h += '<div class="sales-bar"><div class="sb-count" id="salesCount"></div>' +
+      '<div class="sb-acts">' +
+        '<button class="btn btn-light btn-sm" type="button" data-act="sales-reload">' + (SALES.loading ? "불러오는 중…" : ic("download") + "새로고침") + '</button>' +
+        '<button class="btn btn-light btn-sm" type="button" data-act="sales-token-change">' + ic("gear") + "토큰 변경</button>" +
+      "</div></div>";
+    h += '<div class="sales-list" id="salesList"></div><div class="sales-more-wrap" id="salesMore"></div>';
+    h += '<div class="note info mt12">' + ic("box") + "<div>자전거판매 현황표 · 시트 갱신 " + esc(SALES.updated || "-") + " · <b>최신순</b>으로 표시합니다. OPS 판매등록에서 저장한 판매는 <b>새로고침</b>을 누르면 바로 보입니다.</div></div>";
+    return h;
+  }
+
+  function bindSales() {
+    bindCommon();
+    if (STAFF.token && !SALES.authFail && !SALES.editToken) {
+      loadSales(false);
+      const q = $("#salesQ");
+      if (q) {
+        q.addEventListener("input", function () {
+          SALES.q = q.value || "";
+          SALES.limit = 30;
+          paintSalesList();
+        });
+      }
+      if (SALES.data) paintSalesList();
+    }
+  }
+
+  /* ============================================================
      화면: 도구 모음 (피팅 · 정비 · 자료)
      ============================================================ */
   function pageTabTools() {
@@ -3891,7 +4179,12 @@
       "</div>" +
       '<div class="tiny muted mt8">초기화하면 상담 조건·내 차고 기록이 이 기기에서 지워집니다. 시트의 기록은 그대로 남습니다.</div></div>';
 
-    h += '<div class="note mt12">' + ic("shield") + "<div>매장 손님의 이름·연락처는 이 화면에서 다루지 않습니다. 판매 기록은 YMBike OPS에서만 저장됩니다.</div></div>";
+    h += '<div class="card"><div class="card-title"><span class="dot"></span>판매 내역</div>' +
+      '<div class="tiny muted mt6">자전거판매 현황표의 판매 기록을 최신순으로 봅니다. 고객 이름·연락처·매출이 있어 <b>직원 토큰</b>이 있어야 열립니다.</div>' +
+      '<div class="kv mt8"><span class="k">직원 토큰</span><span class="v">' + (STAFF.token ? "저장됨" : "없음") + "</span></div>" +
+      '<a class="btn btn-light btn-sm btn-block mt10" href="#/f/sales">' + ic("sales") + "판매 내역 열기" + "</a></div>";
+
+    h += '<div class="note mt12">' + ic("shield") + "<div>고객 이름·연락처는 <b>판매 내역</b>(직원 토큰 필요)에서만 표시됩니다. 토큰은 이 기기에만 저장되고 시트의 기록은 YMBike OPS와 같은 판매 현황표에 그대로 남습니다.</div></div>";
     return h;
   }
 
@@ -3928,6 +4221,7 @@
     ride: { render: pageRide, bind: bindCommon },
     booking: { render: pageBooking, bind: bindBooking },
     inventory: { render: pageInventory, bind: bindInventory },
+    sales: { render: pageSales, bind: bindSales },
     setup: { render: pageSetup, bind: bindCommon }
   };
   const TABS = { care: pageTabCare, store: pageTabStore, tools: pageTabTools };
@@ -3962,7 +4256,7 @@
       const f = FEATURES[fkey];
       html = f.render();
       bindFn = f.bind;
-      tabKey = { recommend: "home", finder: "home", fit: "fit", pressure: "care", check: "care", guide: "care", manual: "care", store: "store", contact: "store", inquiry: "store", booking: "store", inventory: "stock", setup: "setup" }[fkey] || "";
+      tabKey = { recommend: "home", finder: "home", fit: "fit", pressure: "care", check: "care", guide: "care", manual: "care", store: "store", contact: "store", inquiry: "store", booking: "store", inventory: "stock", sales: "sales", setup: "setup" }[fkey] || "";
     } else if (parts[0] === "tab" && TABS[parts[1]]) {
       html = TABS[parts[1]]();
       tabKey = parts[1] === "store" ? "store" : parts[1] === "tools" ? "tools" : "care";
@@ -3981,12 +4275,22 @@
     syncInstallBtn();
     paintSyncChip();
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.getAttribute("data-tab") === tabKey));
+    /* v57: 데스크톱 사이드바 활성 항목 — 지금 보고 있는 화면에 맞춰 표시 */
+    let railKey = "";
+    if (!parts[0] || parts[0] === "home") railKey = "home";
+    else if (fkey === "recommend" || fkey === "finder") railKey = "home";
+    else if (fkey === "fit") railKey = "fit";
+    else if (fkey === "inventory") railKey = "stock";
+    else if (fkey === "sales") railKey = "sales";
+    else if (fkey === "setup") railKey = "setup";
+    else if (parts[0] === "tab" && parts[1] === "tools") railKey = "tools";
+    document.querySelectorAll(".rail-item").forEach((r) => r.classList.toggle("active", r.getAttribute("data-nav") === railKey));
     try { bindCommon(); } catch (e) { console.error(e); }
     if (bindFn) { try { bindFn(); } catch (e) { console.error(e); } }
     document.title = parts[0] === "welcome" ? "간편 등록 · YMBike" : (fkey ? (FEATURE_TITLES[fkey] || "YMBike") + " · YMBike" : "YMBike 판매상담");
     if (parts[1] === "weather") { const box = $("#weatherLive"); if (box) loadWeather(); }
   }
-  const FEATURE_TITLES = { check: "점검 알림", pressure: "공기압", brands: "브랜드", groupset: "구동계", compare: "비교", recommend: "판매상담", finder: "판매상담", inquiry: "문의·예약", upgrade: "업그레이드", weather: "라이딩 날씨", store: "매장 위치", contact: "상담", manual: "정비 매뉴얼", guide: "자가점검 가이드", profile: "내 정보", garage: "출고 인증", fit: "사이즈·피팅", ride: "GPS 라이딩", booking: "점검 예약", inventory: "매장 재고", setup: "설정" };
+  const FEATURE_TITLES = { check: "점검 알림", pressure: "공기압", brands: "브랜드", groupset: "구동계", compare: "비교", recommend: "판매상담", finder: "판매상담", inquiry: "문의·예약", upgrade: "업그레이드", weather: "라이딩 날씨", store: "매장 위치", contact: "상담", manual: "정비 매뉴얼", guide: "자가점검 가이드", profile: "내 정보", garage: "출고 인증", fit: "사이즈·피팅", ride: "GPS 라이딩", booking: "점검 예약", inventory: "매장 재고", sales: "판매 내역", setup: "설정" };
 
   /* ---------------- 이벤트 바인딩 ----------------
      [data-act] 는 문서 단위 위임으로 한 번만 연결합니다.
@@ -4068,6 +4372,47 @@
       return;
     }
     if (act === "inv-reload") { e.preventDefault(); INV.at = 0; loadInvSummary(true); render(); return; }
+
+    /* --- 판매 내역 (직원 토큰 · 자전거판매 현황표) --- */
+    if (act === "sales-token-save") {
+      e.preventDefault();
+      const v = String(($("#salesToken") || {}).value || "").trim();
+      if (v.length < 12) { toast("직원 토큰을 붙여넣어 주세요."); return; }
+      staffSave(v);
+      SALES.authFail = false; SALES.editToken = false; SALES.data = null; SALES.at = 0; SALES.err = ""; SALES.limit = 30;
+      toast("토큰을 저장했습니다. 판매 내역을 불러옵니다…");
+      loadSales(true);
+      render();
+      return;
+    }
+    if (act === "sales-token-change") {
+      e.preventDefault();
+      SALES.editToken = true;
+      render();
+      const inp = $("#salesToken");
+      if (inp) setTimeout(function () { try { inp.focus(); } catch (err) {} }, 80);
+      return;
+    }
+    if (act === "sales-token-cancel") { e.preventDefault(); SALES.editToken = false; render(); return; }
+    if (act === "sales-reload") {
+      e.preventDefault();
+      if (SALES.loading) return;
+      if (!STAFF.token) { render(); return; }
+      SALES.err = ""; SALES.at = 0;
+      toast("판매 내역을 새로 불러옵니다…");
+      loadSales(true);
+      render();
+      return;
+    }
+    if (act === "sales-status") {
+      e.preventDefault();
+      SALES.status = String(el.getAttribute("data-v") || "");
+      SALES.limit = 30;
+      paintSalesList();
+      return;
+    }
+    if (act === "sales-more") { e.preventDefault(); SALES.limit += 30; paintSalesList(); return; }
+    if (act === "sales-open") { e.preventDefault(); openSalesDetail(Number(el.getAttribute("data-i"))); return; }
 
     /* --- 간편 등록 --- */
     if (act === "pf-save") { e.preventDefault(); saveProfileFromForm(); return; }
@@ -4181,6 +4526,9 @@
     if (act === "clear-data") {
       if (confirm("점검 기록과 앱 설정을 모두 지웁니다. 계속할까요?")) {
         Object.keys(localStorage).filter(function (k) { return k.indexOf(PREFIX) === 0; }).forEach(function (k) { localStorage.removeItem(k); });
+        STAFF.token = ""; STAFF.ok = false; STAFF.err = "";
+        INV.data = null; INV.at = 0;
+        SALES.data = null; SALES.at = 0; SALES.err = ""; SALES.authFail = false; SALES.editToken = false; SALES.q = ""; SALES.status = ""; SALES.limit = 30;
         toast("앱 데이터를 초기화했습니다.");
         render();
       }
@@ -4289,6 +4637,8 @@
   /* 헤더 시트 동기화 칩 — 누르면 즉시 다시 연결 */
   const syncChipBtn = $("#syncChip");
   if (syncChipBtn) syncChipBtn.addEventListener("click", resyncSheet);
+  const railSyncBtn = $("#railSync");
+  if (railSyncBtn) railSyncBtn.addEventListener("click", resyncSheet);
   window.addEventListener("resize", paintSyncChip);
   window.addEventListener("online", function () { paintSyncChip(); if (!BOOT.ok && !BOOT.syncing) fetchBoot(true); });
   window.addEventListener("offline", paintSyncChip);

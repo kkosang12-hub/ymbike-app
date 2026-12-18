@@ -1,7 +1,12 @@
 /* ============================================================================
-   유명바이크(YMBike) 판매상담 앱 ↔ 구글 시트 연동  —  Google Apps Script   (v10)
+   유명바이크(YMBike) 판매상담 앱 ↔ 구글 시트 연동  —  Google Apps Script   (v11)
    ----------------------------------------------------------------------------
    ※ 이 파일은 "구글 시트에 붙이는 코드"입니다. 유명바이크 앱(웹앱)에 넣는 코드가 아닙니다.
+   ※ [v11] action=sales — '자전거판매 현황표' 판매 내역(최신순)을 직원 토큰이 있을 때만 반환합니다.
+      · 시트: '유명바이크 2026 업무일지_V3.0_이전백업 > 자전거판매 현황표' (읽기 전용 · 아무것도 쓰지 않음)
+      · 보안: 고객 이름·연락처·매출이 있으므로 PUBLIC_STOCK_ 과 무관하게 staffToken_() 와 맞는 token 이 있어야만 응답합니다.
+      · 토큰은 스크립트 속성 STAFF_TOKEN (YMBike OPS 와 같은 값) — 공개 저장소에는 자리표시자만 둡니다.
+      · CacheService 키 접두사 ymb:v11:sales (60초) · fresh=1 로 즉시 새로 읽기
    ※ [v10] 재고 원본 시트를 YMBike OPS와 같은 새 시트로 교체했습니다(2026-12-18).
       · 읽기: '유명바이크 2026 업무일지_V3.0_이전백업 > 재고관리표 ver2' — 이 시트에는 아무것도 쓰지 않음
       · CacheService 키 접두사를 v10으로 올림(옛 시트 재고 캐시와 충돌 방지)
@@ -31,12 +36,15 @@
                                       · token=<직원 토큰> 을 함께 보내면 locations·stockNote 포함
    · ?action=summary&token=...     → 매장 재고 현황: 카테고리별 모델·대수, 위치별 합계 (직원 토큰 필수)
    · ?action=delivery&code=YM-...  → 요청한 출고 코드 1건만 (고객명·연락처 제외)
+   · ?action=sales&token=...&fresh=1 → 판매 내역(자전거판매 현황표) 최신순. 직원 토큰 필수
+                                        (고객명·연락처·결제총액·잔금·진행상태 포함 — 토큰 없으면 unauthorized)
    · 그 외 / 기본 주소          → 안내 JSON 만. 전체 재고 목록은 절대 반환하지 않습니다.
 
    [절대 내보내지 않는 것]
    · 재고관리표 ver2의 내부 열(비고=공급가·메모, MY, SKU, 위치확인, 가격표, 관련링크)은 읽지도 내보내지도 않습니다
    · 위치별 재고 수량 (직원 토큰이 없을 때)
    · 앱접수 / 고객등록 / 출고등록 시트의 모든 행 (손님 이름·연락처)
+   · action=sales 의 판매 내역 — 직원 토큰이 맞을 때만 반환 (PUBLIC_STOCK_ 과 무관)
    · 전체 재고 목록 (요청해도 최대 30대, 공개 필드 + 직원 토큰일 때 위치 수량만)
 
    [직원 토큰 설정 — 공개 저장소에 실제 값을 올리지 않습니다]
@@ -61,6 +69,7 @@ const SHEET_INBOX     = '앱접수';
 const SHEET_CUSTOMERS = '고객등록';
 const SHEET_DELIVERY  = '출고인증';   // 출고 코드 대장 (유명바이크 발급)
 const SHEET_ACTIVATE  = '출고등록';   // 손님이 앱에서 인증한 기록
+const SHEET_SALES     = '자전거판매 현황표';   // v11: 판매 내역 (새 업무일지 시트 · 읽기 전용 · 직원 토큰 필수)
 
 /* ---------------- 재고 원본 시트 (v10) ----------------
    유명바이크 2026 업무일지_V3.0_이전백업 — YMBike OPS 와 같은 새 시트, '재고관리표 ver2'만 읽기 전용으로 봅니다.
@@ -86,6 +95,10 @@ function staffToken_() {
   return (v.length >= 12 && !/^REPLACE_WITH_/.test(v)) ? v : '';
 }
 function isStaff_(token) { if (PUBLIC_STOCK_) return true;
+  return isTokenOk_(token);
+}
+/* v11: 판매 내역 전용 잠금 확인 — PUBLIC_STOCK_ 과 무관하게 토큰이 맞아야만 true */
+function isTokenOk_(token) {
   const want = staffToken_();
   const got = String(token == null ? '' : token).trim();
   if (!want || !got || got.length !== want.length) return false;
@@ -99,6 +112,7 @@ const CACHE_TTL_BOOT = 1800;  // 30분 (공임표·갱신시각 — 거의 항�
 const CACHE_TTL_INV  = 600;   // 10분 (안전하게 정리한 재고 목록 청크)
 const CACHE_TTL_REC  = 180;   // 3분 (같은 조건 추천 결과)
 const CACHE_TTL_SUM  = 300;   // 5분 (매장 재고 현황 요약)
+const CACHE_TTL_SALES = 60;   // 1분 (판매 내역 — OPS에서 판매를 등록하면 1분 안에 반영 · fresh=1 즉시)
 const CACHE_CHUNK    = 80000; // CacheService 값 100KB 상한 아래 안전선
 const REC_LIMIT_DEF  = 15;    // 판매상담 기본 추천 대수
 const REC_LIMIT_MAX  = 30;    // '더 보기' 상한
@@ -230,7 +244,7 @@ function readFees_() {
 
 function getBoot_() {
   const cache = scriptCache_();
-  const key = 'ymb:v10:boot';
+  const key = 'ymb:v11:boot';
   if (cache) {
     try {
       const hit = cache.get(key);
@@ -240,7 +254,7 @@ function getBoot_() {
   const fees = readFees_();
   const body = {
     ok: true,
-    version: 10,
+    version: 11,
     updated: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'),
     countFees: fees.length,
     fees: fees
@@ -931,6 +945,170 @@ function getSummary_(params) {
 }
 
 /* ============================================================================
+   판매 내역 (v11) — '자전거판매 현황표' (새 업무일지 시트 · 읽기 전용)
+   · 고객 이름·연락처·매출이 있으므로 직원 토큰이 맞을 때만 반환합니다.
+   · PUBLIC_STOCK_ 과 무관하게 isTokenOk_() 로 검사합니다 (토큰 없으면 unauthorized).
+   ============================================================================ */
+function pad2_(n) { return (n < 10 ? '0' : '') + n; }
+function normSalesDate_(v) {
+  const s = trim_(v);
+  if (!s) return '';
+  let m = /^(\d{4})\s*[.\-\/]\s*(\d{1,2})\s*[.\-\/]\s*(\d{1,2})/.exec(s);
+  if (!m) {
+    const y = /^(\d{2})\s*[.\-\/]\s*(\d{1,2})\s*[.\-\/]\s*(\d{1,2})(?:\s|$)/.exec(s);
+    if (y) m = ['', '20' + y[1], y[2], y[3]];
+  }
+  if (!m) return '';
+  const mo = Number(m[2]), d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+  return m[1] + '-' + pad2_(mo) + '-' + pad2_(d);
+}
+function mapSaleStatus_(v) {
+  const t = trim_(v);
+  if (t === '취소' || t.indexOf('취소') >= 0) return '취소';
+  if (t === '상담중' || t === '계약완료' || t === '입고대기' || t === '출고대기' || t === '출고완료') return t;
+  if (t.indexOf('1.') === 0) return '상담중';
+  if (t.indexOf('2.') === 0) return '계약완료';
+  if (t.indexOf('3.') === 0 || t.indexOf('4.') === 0) return '입고대기';
+  if (t.indexOf('5.') === 0 || t.indexOf('6.') === 0) return '출고대기';
+  if (t.indexOf('7.출고/비용') === 0) return '출고대기';
+  if (t.indexOf('계약완료') >= 0) return '계약완료';
+  if (t.indexOf('상담중') >= 0) return '상담중';
+  if (t.indexOf('입고대기') >= 0) return '입고대기';
+  if (t.indexOf('출고대기') >= 0) return '출고대기';
+  if (t.indexOf('출고완료') >= 0) return '출고완료';
+  return '출고완료';
+}
+function formatPhone_(v) {
+  let d = String(v == null ? '' : v).replace(/[^0-9]/g, '').slice(0, 11);
+  if (d.length === 10 && d.indexOf('10') === 0) d = '0' + d;
+  if (d.length < 4) return d;
+  if (d.indexOf('02') === 0) {
+    if (d.length <= 9) return d.length < 6 ? d : d.slice(0, 2) + '-' + d.slice(2, 5) + '-' + d.slice(5);
+    return d.slice(0, 2) + '-' + d.slice(2, 6) + '-' + d.slice(6);
+  }
+  if (d.length < 7) return d.slice(0, 3) + '-' + d.slice(3);
+  if (d.length < 11) return d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6);
+  return d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7);
+}
+function readSales_() {
+  let ss = null;
+  try { ss = SpreadsheetApp.openById(DB_BOOK_ID); } catch (ignore) { ss = db_(); }
+  const sh = findSheet_(ss, SHEET_SALES);
+  if (!sh) return [];
+  const values = sh.getDataRange().getDisplayValues();
+  if (values.length < 2) return [];
+  const heads = values[0].map(normHeader_);
+  const col = function (names) {
+    for (let i = 0; i < names.length; i++) {
+      const want = normHeader_(names[i]);
+      for (let c = 0; c < heads.length; c++) if (heads[c] === want) return c;
+    }
+    return -1;
+  };
+  const ix = {
+    completed: col(['완료일시']), status: col(['구분']), brand: col(['수입사']), content: col(['내용']),
+    date: col(['계약일']), due: col(['예정일']), model: col(['모델명(사이즈,규격)', '모델명']),
+    memo: col(['진행메모']), name: col(['성명', '고객명']), phone: col(['전화번호']),
+    total: col(['결제총액']), paid: col(['입금액']), balance: col(['잔금']), note: col(['비고']),
+    doneAt: col(['실제완료일시'])
+  };
+  if (ix.model < 0) return [];
+  const out = [];
+  for (let r = 1; r < values.length; r++) {
+    const row = values[r];
+    const val = function (i) { return (i >= 0 && i < row.length) ? trim_(row[i]) : ''; };
+    const model = val(ix.model), name = val(ix.name), content = val(ix.content);
+    const statusRaw = val(ix.status);
+    if (!model && !name && !content && !statusRaw) continue;
+    const total = Math.round(num_(val(ix.total)));
+    const paid = Math.round(num_(val(ix.paid)));
+    const balRaw = val(ix.balance);
+    const balance = balRaw !== '' ? Math.round(num_(balRaw)) : Math.max(0, total - paid);
+    const doneAt = val(ix.doneAt) || val(ix.completed);
+    const dateRaw = val(ix.date);
+    out.push({
+      date: normSalesDate_(dateRaw) || normSalesDate_(doneAt),
+      dateText: dateRaw || (doneAt ? doneAt.slice(0, 10) : ''),
+      due: normSalesDate_(val(ix.due)),
+      dueText: val(ix.due),
+      doneAt: doneAt,
+      statusRaw: statusRaw,
+      status: mapSaleStatus_(statusRaw),
+      brand: val(ix.brand),
+      model: model,
+      content: content,
+      memo: val(ix.memo),
+      name: name,
+      phone: formatPhone_(val(ix.phone)),
+      total: total,
+      paid: paid,
+      balance: balance,
+      note: val(ix.note),
+      _r: r + 1
+    });
+  }
+  out.sort(function (a, b) {
+    if (a.date !== b.date) return String(b.date).localeCompare(String(a.date));
+    return b._r - a._r;
+  });
+  for (let i = 0; i < out.length; i++) delete out[i]._r;
+  return out;
+}
+function getSales_(params) {
+  if (!isTokenOk_(params && params.token)) {
+    return json_({ ok: false, error: 'unauthorized', message: '판매 내역은 직원 토큰이 필요합니다.' });
+  }
+  const fresh = trim_(params && params.fresh) === '1';
+  const cache = scriptCache_();
+  const base = 'ymb:v11:sales';
+  if (cache && !fresh) {
+    try {
+      const metaTxt = cache.get(base + ':meta');
+      if (metaTxt) {
+        const meta = JSON.parse(metaTxt);
+        if (meta.n === 0) {
+          const one = cache.get(base + ':body');
+          if (one) return text_(one);
+        } else {
+          const keys = [];
+          for (let i = 0; i < meta.n; i++) keys.push(base + ':' + i);
+          const got = cache.getAll(keys);
+          let items = [], ok = true;
+          for (let i = 0; i < meta.n; i++) {
+            if (!got[keys[i]]) { ok = false; break; }
+            items = items.concat(JSON.parse(got[keys[i]]));
+          }
+          if (ok) return text_(JSON.stringify({ ok: true, version: 11, updated: meta.updated, sheet: SHEET_SALES, count: items.length, items: items }));
+        }
+      }
+    } catch (ignore) {}
+  }
+  let items = [];
+  try { items = readSales_(); } catch (err) {
+    return json_({ ok: false, error: 'sales_failed', message: String(err) });
+  }
+  const updated = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
+  const body = { ok: true, version: 11, updated: updated, sheet: SHEET_SALES, count: items.length, items: items };
+  const txt = JSON.stringify(body);
+  if (cache) {
+    try {
+      if (txt.length < 95000) {
+        cache.put(base + ':body', txt, CACHE_TTL_SALES);
+        cache.put(base + ':meta', JSON.stringify({ n: 0, updated: updated }), CACHE_TTL_SALES);
+      } else {
+        const chunks = chunkItems_(items, CACHE_CHUNK);
+        const map = {};
+        for (let i = 0; i < chunks.length; i++) map[base + ':' + i] = chunks[i];
+        cache.putAll(map, CACHE_TTL_SALES);
+        cache.put(base + ':meta', JSON.stringify({ n: chunks.length, updated: updated }), CACHE_TTL_SALES);
+      }
+    } catch (ignore) {}
+  }
+  return text_(txt);
+}
+
+/* ============================================================================
    출고 코드 확인 — 요청한 코드 1건만 (고객명·연락처 제외)
    ============================================================================ */
 function getDelivery_(params) {
@@ -963,6 +1141,7 @@ function doGet(e) {
   const action = trim_(params.action).toLowerCase();
 
   if (action === 'delivery' || params.code) return getDelivery_(params);
+  if (action === 'sales') return getSales_(params);
   if (action === 'recommend') return getRecommend_(params);
   if (action === 'summary' || action === 'stock') return getSummary_(params);
   if (action === 'boot' || action === 'fees' || action === 'meta') return getBoot_();
@@ -971,8 +1150,8 @@ function doGet(e) {
   return json_({
     ok: true,
     service: 'YMBike 판매상담 앱 시트 연동',
-    version: 10,
-    actions: ['boot', 'recommend', 'summary', 'delivery']
+    version: 11,
+    actions: ['boot', 'recommend', 'summary', 'delivery', 'sales']
   });
 }
 
@@ -1159,6 +1338,14 @@ function 테스트_추천_직원() {
 function 테스트_요약() {
   Logger.log('요약(토큰없음): %s', getSummary_({}).getContent());
   Logger.log('요약(직원): %s', getSummary_({ token: staffToken() }).getContent());
+}
+
+function 테스트_판매내역() {
+  Logger.log('판매(토큰없음): %s', getSales_({}).getContent());
+  const res = getSales_({ token: staffToken(), fresh: '1' }).getContent();
+  const d = JSON.parse(res);
+  Logger.log('판매: ok=%s count=%s updated=%s', d.ok, d.count, d.updated);
+  Logger.log(res.slice(0, 600));
 }
 
 function 테스트_재고정리() {

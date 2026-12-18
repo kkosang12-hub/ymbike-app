@@ -20,10 +20,10 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/spoqa/spoqa-han-sans@3.3.0/css/SpoqaHanSansNeo.css" />
 <!-- 제목·브랜드: IBM Plex Sans KR · 영문 라벨: Inter -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@500;600;700&family=Inter:wght@500;600;700;800&display=swap" />
-<link rel="manifest" href="./manifest.json?v=56" />
-<link rel="icon" href="./assets/favicon-32.png?v=56" sizes="32x32" />
-<link rel="apple-touch-icon" href="./assets/apple-touch-icon.png?v=56" />
-<link rel="stylesheet" href="./styles.css?v=56" />
+<link rel="manifest" href="./manifest.json?v=57" />
+<link rel="icon" href="./assets/favicon-32.png?v=57" sizes="32x32" />
+<link rel="apple-touch-icon" href="./assets/apple-touch-icon.png?v=57" />
+<link rel="stylesheet" href="./styles.css?v=57" />
 <script>
   /* 글씨 크기(--fs)를 첫 페인트 전에 복원해 깜빡임을 막습니다. */
   try {
@@ -34,13 +34,56 @@
 </head>
 <body>
 
+<!-- 데스크톱(≥900px) 왼쪽 고정 사이드바 — OPS 레일과 같은 단색 파스텔 플랫 -->
+<aside class="rail" id="rail" aria-label="주요 화면">
+  <a class="rail-brand" href="#/home" aria-label="YMBike 판매상담 홈">
+    <img src="./assets/icon-192.png?v=57" alt="" width="40" height="40" />
+    <span class="rail-brand-txt">
+      <strong>YMBike</strong>
+      <small>유명바이크 · 판매상담</small>
+    </span>
+  </a>
+  <nav class="rail-nav" aria-label="주요 화면">
+    <a class="rail-item" data-nav="home" href="#/home">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" /></svg>
+      <span>상담·추천</span>
+    </a>
+    <a class="rail-item" data-nav="fit" href="#/f/fit">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l7-7 4 4 7-7" /><path d="M14 7h7v7" /></svg>
+      <span>피팅</span>
+    </a>
+    <a class="rail-item" data-nav="stock" href="#/f/inventory">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.2L12 4l8.5 4.2v7.6L12 20l-8.5-4.2z" /><path d="M3.5 8.2L12 12.4l8.5-4.2M12 12.4V20" /></svg>
+      <span>매장 재고</span>
+    </a>
+    <a class="rail-item" data-nav="sales" href="#/f/sales">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></svg>
+      <span>판매 내역</span>
+    </a>
+    <a class="rail-item" data-nav="tools" href="#/tab/tools">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z" /></svg>
+      <span>도구</span>
+    </a>
+    <a class="rail-item" data-nav="setup" href="#/f/setup">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M17 8h3M4 16h3M11 16h9" /><circle cx="15" cy="8" r="2" /><circle cx="9" cy="16" r="2" /></svg>
+      <span>설정</span>
+    </a>
+  </nav>
+  <div class="rail-foot">
+    <button class="rail-sync" id="railSync" type="button" data-state="check">
+      <i class="dot" aria-hidden="true"></i><span id="railSyncTxt">연결 확인 중</span>
+    </button>
+    <p class="rail-meta">YMBike 판매상담 · 유명바이크</p>
+  </div>
+</aside>
+
 <div class="shell">
   <header class="topbar">
     <button class="menu-btn" id="menuBtn" type="button" aria-label="전체 메뉴 열기" aria-controls="drawer" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h11M4 17h16" /></svg>
     </button>
     <a class="brand" href="#/home" aria-label="YMBike 판매상담 홈">
-      <img class="brand-mark" src="./assets/icon-192.png?v=56" alt="" width="34" height="34" />
+      <img class="brand-mark" src="./assets/icon-192.png?v=57" alt="" width="34" height="34" />
       <span class="brand-text">
         <strong>YMBike</strong>
         <small>유명바이크 · 판매상담</small>
@@ -88,7 +131,7 @@
   <aside class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
     <div class="drawer-head">
       <div class="drawer-brand">
-        <img src="./assets/icon-192.png?v=56" alt="" width="34" height="34" />
+        <img src="./assets/icon-192.png?v=57" alt="" width="34" height="34" />
         <div>
           <strong id="drawerTitle">전체 메뉴</strong>
           <small>유명바이크 · 광주 수완</small>
@@ -115,9 +158,9 @@
   </div>
 </div>
 
-<script src="./config.js?v=56"></script>
-<script src="./data.js?v=56"></script>
-<script src="./manual-data.js?v=56"></script>
-<script src="./app.js?v=56"></script>
+<script src="./config.js?v=57"></script>
+<script src="./data.js?v=57"></script>
+<script src="./manual-data.js?v=57"></script>
+<script src="./app.js?v=57"></script>
 </body>
 </html>

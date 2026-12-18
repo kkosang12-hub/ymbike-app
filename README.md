@@ -35,8 +35,13 @@ https://kkosang12-hub.github.io/ymbike-ops/#/sale?brand=<브랜드>&model=<모�
 | 상담 | `#/home` (옛 `#/f/finder`, `#/f/recommend` 도 같은 화면) | 손님 키(85~205cm)·예산·장르(여러 개) → 시트 실재고 추천 |
 | 피팅 | `#/f/fit` | 사이즈·정밀 피팅 계산기 (안장 높이·프레임·핸들바 낙차) — 상담 홈에서는 빠졌습니다 |
 | 재고 | `#/f/inventory` | 카테고리별 모델·보유 대수, 1층/복층/2층조립/4층박스 합계 (바로 열림) |
+| 판매 내역 | `#/f/sales` | `자전거판매 현황표` 최신순 · 요약(전체 건수·결제총액·최근 거래·미수 잔금) · 검색·상태 필터 · 상세 시트 — **직원 토큰 필요** |
 | 도구 | `#/tab/tools` | 정밀 피팅 · 공기압 · 정비 매뉴얼 · 자가점검 · 비교 · 출고 인증 · 구동계 · 브랜드 · 호환성 · 날씨 · 예약 · 점검 알림 |
-| 설정 | `#/f/setup` | 연결 상태(부팅·공임표 갱신·추천 방식), OPS 열기, 앱 설치·초기화 |
+| 설정 | `#/f/setup` | 연결 상태(부팅·공임표 갱신·추천 방식), OPS 열기, 판매 내역, 앱 설치·초기화 |
+
+**데스크톱 사이드바 (≥900px, 2026-12-18 추가)** — 왼쪽 고정 레일(236px, 흰 바탕 · 활성 항목 틸 `#55CBCD`)에 `상담·추천 · 피팅 · 매장 재고 · 판매 내역 · 도구 · 설정` 과 하단 시트 연결 상태를 둡니다. 모바일에서는 레일을 숨기고 기존 ☰ 드로어(판매상담 그룹 맨 위 `판매 내역`)와 하단 탭 5개로 이동합니다. 사이드바가 생기면서 상담 홈의 2단 배치는 `≥1180px`에서만 켜집니다.
+
+**판매 내역 화면** — 기기에 직원 토큰(`localStorage 'ymbike.v1.staffToken'`)이 없으면 화면 안에 1회성 토큰 입력칸을 보여 주고, 저장하면 다음부터 자동으로 `action=sales`를 불러옵니다. 토큰은 YMBike OPS와 같은 값입니다. 목록은 최신순(계약일 내림차순 · 같은 날은 시트 아래 행이 먼저) 30건씩 `더 보기`, 행을 누르면 고객·연락처(tel:)·모델·금액·내용·진행 메모·비고가 담긴 상세 시트가 열립니다.
 
 옛 고객용 화면(내 차고·GPS 라이딩·간편 등록 등)은 지우지 않고 ☰ 메뉴·도구 안에 그대로 남아 있습니다.
 
@@ -44,10 +49,10 @@ https://kkosang12-hub.github.io/ymbike-ops/#/sale?brand=<브랜드>&model=<모�
 
 - **별도 '직원 모드'는 없앴습니다.** 이 앱은 매장에서 쓰는 앱이므로 추천 카드의 위치별 수량(`1층 · 복층 · 2층조립 · 4층박스`)과 `매장 재고 현황`(`action=summary`)이 **처음부터 그대로** 열립니다. 토큰 입력·`직` 배지·잠금 안내는 모두 제거했습니다.
 - 서버(v9)는 `PUBLIC_STOCK_ = true` 한 줄로 위치별 수량·재고 현황을 토큰 없이 돌려줍니다. 다시 잠그고 싶으면 그 줄만 `false`로 바꿔 재배포하면 됩니다(앱은 그대로 동작하고 수량만 빠집니다).
-- **그래도 내보내지 않는 것**: 손님 이름·연락처(앱접수·고객등록·출고등록), 공급가·비고·MY·SKU·위치확인 같은 내부 열, 전체 재고 목록. 응답은 모델·브랜드·카테고리·사이즈·색상·판매가·권장키·스펙·위치별 수량뿐입니다.
-- 예전 기기에 `staffToken`이 남아 있어도 무해합니다. 앱은 그 값이 있을 때만 `token=`을 덧붙여 보내고, 서버는 이를 무시합니다.
+- **그래도 내보내지 않는 것**: 손님 이름·연락처(앱접수·고객등록·출고등록 시트는 계속 비공개), `재고관리표 ver2`의 내부 열(공급가·비고·MY·SKU·위치확인), 전체 재고 목록. 추천 응답은 모델·브랜드·카테고리·사이즈·색상·판매가·권장키·스펙·위치별 수량뿐입니다.
+- **판매 내역(`action=sales`)만 예외로 직원 토큰 필수** — 고객 이름·연락처·매출이 들어 있으므로 `PUBLIC_STOCK_`과 무관하게 `isTokenOk_()`로 검사합니다(토큰 없거나 틀리면 `unauthorized`). 앱은 저장된 `staffToken`을 `action=sales`에만 붙여 보냅니다. 토큰은 스크립트 속성 `STAFF_TOKEN`(YMBike OPS와 같은 값)에 있고 공개 저장소에는 자리표시자만 둡니다.
 
-## 서버 (Google Apps Script v10)
+## 서버 (Google Apps Script v11)
 
 시트: **유명바이크 판매상담 DB** (`1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY`) — 판매상담 앱 전용 시트
 
@@ -68,6 +73,7 @@ https://kkosang12-hub.github.io/ymbike-ops/#/sale?brand=<브랜드>&model=<모�
 | `?action=recommend&cat=&genre=&height=&inseam=&posture=&bMin=&bMax=&brake=&material=&limit=&token=` | 총재고(1층+복층+2층조립+4층박스) > 0 차량만, 최대 `limit`(기본 15·최대 30)대. `staff`·`count`·`total`(조건에 맞는 전체 수) 포함. `cat`은 장르 다중 선택(쉼표 구분, 예 `로드,하이브리드`) — 고른 카테고리 중 어느 하나에 속하면 후보, `genre`는 프레임·안장 계산 기준 장르 |
 | `?action=summary` | 카테고리별 모델 수·보유 대수, 위치별 합계 (v9부터 토큰 없이 열림) |
 | `?action=delivery&code=YM-…` | 출고 코드 1건 (고객명·연락처 제외) |
+| `?action=sales&token=…&fresh=1` | **v11** · `자전거판매 현황표` 판매 내역 최신순 `items[]` — `date, dateText, due, dueText, doneAt, status, statusRaw, brand, model, content, memo, name, phone, total, paid, balance, note`. 직원 토큰 필수(없으면 `unauthorized`), `CacheService` 60초 · `fresh=1` 즉시 새로 읽기 (약 62KB · 캐시 1.1초 / 새로 읽기 3.4초) |
 | `doPost` | 문의·예약(`앱접수`) · 고객등록 · 출고 인증 기록 (기존 유지) |
 
 **응답 필드** — 공개: `brand, model, category, size, color, price, recommendedHeight, frameNote, drive, brake, frame, weight, inStock, fitMatchReason`.
@@ -75,6 +81,7 @@ v9부터는 항상 포함: `locations { f1, loft, f2, box4, total }`, `stockNote
 
 **내보내지 않는 것** — `재고관리표 ver2`의 내부 열(비고=공급가·메모, MY, SKU, 위치확인, 가격표, 관련링크, V3 레코드 ID),
 앱접수·고객등록·출고등록의 손님 이름·연락처, 전체 재고 목록(최대 30대까지).
+(`action=sales`의 판매 내역만 예외로 직원 토큰이 맞을 때 고객 이름·연락처·매출을 반환합니다.)
 
 ### 실측 (2026-12-16 23:0x · 시트 연동 v7, `curl -w`)
 
@@ -85,33 +92,34 @@ v9부터는 항상 포함: `locations { f1, loft, f2, box4, total }`, `stockNote
 - recommend(토큰 없이): `VLLU 솔리더스 → locations {f1:1, loft:1}, stockNote "총 2대 (1층 1 · 복층 1)"` 처럼 위치별 수량 정상
 - 라이브 앱 `#/home`: 로드+하이브리드+MTB 선택 → `조건에 맞는 51대 중 15대` · 시트 응답을 끊으면 **대체 없이 “매장 재고 시트에 연결하지 못했습니다 / 다시 시도”** 만 표시
 
-## 배포 상태 (2026-12-18 13:12)
+## 배포 상태 (2026-12-18 22:16)
 
 | 항목 | 값 |
 | --- | --- |
-| 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=56` · 서비스워커 캐시 `ymbike-v57` |
-| Apps Script | 프로젝트 `YMBike 고객앱` (`18U9iiXITwovwzOSCMHzcCeTyqvJhriimorq7jLLbD7GB_p7re3j54K1t`) · 배포 **버전 14 (2026-12-18 13:11)** · 실행 01026007046a@gmail.com · 액세스 모든 사용자 |
+| 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=57` · 서비스워커 캐시 `ymbike-v58` |
+| Apps Script | 프로젝트 `YMBike 고객앱` (`18U9iiXITwovwzOSCMHzcCeTyqvJhriimorq7jLLbD7GB_p7re3j54K1t`) · 배포 **버전 15 (2026-12-18 22:16)** · 실행 01026007046a@gmail.com · 액세스 모든 사용자 |
 | 웹 앱 URL | `https://script.google.com/macros/s/AKfycbzaNAA1a_LJQ2zs5M56MmvE3Lk0VaxtQEBvepOXpcIOsb1HyPKs8yuA25xkGVJw8HRQOQ/exec` (`config.js`의 `sheetApiUrl`, 그대로 — 주소 바꾸지 않았습니다) |
-| 재고 원본 | `유명바이크 2026 업무일지_V3.0_이전백업` `1hCmwv6QSTEP6OQeyYXBnT0encOOr36WBHTpW4Ywy15w` > `재고관리표 ver2` (YMBike OPS와 같은 탭 · 읽기 전용 · 탭 523모델행 715대, 스크립트 표시 234종 740대) |
+| 재고 원본 | `유명바이크 2026 업무일지_V3.0_이전백업` `1hCmwv6QSTEP6OQeyYXBnT0encOOr36WBHTpW4Ywy15w` > `재고관리표 ver2` (YMBike OPS와 같은 탭 · 읽기 전용) · `자전거판매 현황표` (v11 판매 내역 · 읽기 전용) |
 | 보조 시트 | `유명바이크 판매상담 DB` `1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY` — 공임표(현재 없음 → 앱 내장 공임표)·출고인증·출고등록·앱접수·고객등록, 예비 재고 `판매용 재고`(공백 무시) |
-| 코드판 | `sheet/ymbike_sheet_sync.gs` (v10) |
+| 코드판 | `sheet/ymbike_sheet_sync.gs` (v11) |
 
-### 시트 교체 확인 (2026-12-18 13:11 · 서버 v10)
+### 판매 내역 확인 (2026-12-18 22:17 · 서버 v11)
 
-- `action=boot` — `version: 10`, `updated` 2026-12-18 13:11:33 (따뜻한 캐시 0.9~1.1초)
-- `action=summary` — **234종 · 740대** (1층 223 · 복층 112 · 2층조립 207 · 4층박스 198). 옛 시트(235종 · 741대)에서 헐리우드 `익스프레스2`(복층 1대)와 `익스페디션3`(0대) 2줄이 빠진 새 시트 결과와 일치합니다. (시트의 숫자 아닌 수량칸 25개를 스크립트 `num_()`가 숫자로 읽어, 단순 합계 715대보다 25대 많게 집계되는 건 옛 시트와 같은 기존 동작입니다.)
-- `action=recommend` — 로드·175cm **58대**(30대 반환, 옛 시트와 동일 구성), MTB+전기자전거·170cm 159대, 아동용+주니어·130cm 75대
-- 라이브 `#/f/inventory` — 보유 대수 **740대** · 모델 수 **234종**, 헤더 `시트 연결 · 13:12`
+- `action=sales` 토큰 없음 / 틀린 토큰 → `{"ok":false,"error":"unauthorized"}` (시트를 읽지 않고 거부)
+- `action=sales&token=<OPS 토큰>` → `ok:true, version:11, count:140`, `updated 2026-12-18 22:16:55`, `sheet: 자전거판매 현황표` — 최신순 첫 항목 `2026-12-18 최경희 · 스펙트럼 24 블랙 · 241,500원`, 날짜 오름차순 정렬 확인 · 날짜 없는 행 2건은 맨 아래
+- 상태 집계 — 출고완료 135 · 상담중 3 · 입고대기 1 · 출고대기 1 (140건) · 결제총액 합계 84,238,000원 · 입금 82,358,000원 · 잔금 있는 건 1건(1,900,000원)
+- 응답 62,063자 · 캐시 1.14초 / `fresh=1` 3.41초
+- `action=boot` `version:11` 정상 · `action=summary` 234종 739대 · `action=recommend` 정상
 
 코드를 고친 뒤에는 Apps Script에서 **배포 → 배포 관리 → 수정 → 버전: 새 버전** 으로 다시 배포해야 반영됩니다.
-편집기에서는 `테스트_부팅()` · `테스트_추천()` · `테스트_추천_장르여러개()` · `테스트_추천_직원()` · `테스트_요약()`으로 확인할 수 있습니다.
+편집기에서는 `테스트_부팅()` · `테스트_추천()` · `테스트_추천_장르여러개()` · `테스트_추천_직원()` · `테스트_요약()` · `테스트_판매내역()`으로 확인할 수 있습니다.
 
 ## 구조
 
 ```
-index.html        화면 셸 (상단 바 · 하단 탭 5개 · 드로어)
-styles.css        디자인 시스템 v3 (파스텔 5색 · 용도별 폰트 · 글씨 크기 --fs) + 판매상담 컴포넌트
-app.js            라우터 + 상담 화면 · 실재고 추천 · 판매등록 링크 · 재고 현황 · 설정
+index.html        화면 셸 (상단 바 · 데스크톱 사이드바 · 하단 탭 5개 · 드로어)
+styles.css        디자인 시스템 v3 (파스텔 5색 · 용도별 폰트 · 글씨 크기 --fs) + 판매상담 컴포넌트 · 판매 내역 · 사이드바
+app.js            라우터 + 상담 화면 · 실재고 추천 · 판매등록 링크 · 재고 현황 · 판매 내역 · 설정
 config.js         매장 정보 · OPS 주소 · 시트 API · 날씨 키 (토큰은 여기 없음)
 data.js           브랜드·구동계·공기압 기준표 + 오프라인 대표 모델 22대(SHOP_CATALOG)·공임표
 manual-data.js    정비 매뉴얼·토크·호환성 규칙
@@ -119,7 +127,7 @@ manifest.json     PWA 매니페스트 (바로가기: 판매 상담 · 매장 재
 sw.js             오프라인 캐시
 assets/           앱 아이콘 — 다크 네이비 + 라임 'YM' (icon-192/512 · maskable · apple-touch · favicon)
 tools/generate_icons.py   아이콘 다시 만들기 (cd tools && python3 generate_icons.py)
-sheet/ymbike_sheet_sync.gs   Apps Script v7 (시트에 붙이는 코드)
+sheet/ymbike_sheet_sync.gs   Apps Script v11 (시트에 붙이는 코드)
 ```
 
 ## 디자인 시스템 v3 — 파스텔 5색 · 용도별 폰트 · 글씨 크기 (2026-12-17)
