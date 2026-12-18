@@ -1,12 +1,14 @@
 /* ============================================================================
-   유명바이크(YMBike) 판매상담 앱 ↔ 구글 시트 연동  —  Google Apps Script   (v11)
+   유명바이크(YMBike) 판매상담 앱 ↔ 구글 시트 연동  —  Google Apps Script   (v12)
    ----------------------------------------------------------------------------
    ※ 이 파일은 "구글 시트에 붙이는 코드"입니다. 유명바이크 앱(웹앱)에 넣는 코드가 아닙니다.
-   ※ [v11] action=sales — '자전거판매 현황표' 판매 내역(최신순)을 직원 토큰이 있을 때만 반환합니다.
+   ※ [v12] action=sales — 토큰 검사를 없애 판매 내역(최신순)이 토큰 없이 바로 열립니다.
       · 시트: '유명바이크 2026 업무일지_V3.0_이전백업 > 자전거판매 현황표' (읽기 전용 · 아무것도 쓰지 않음)
-      · 보안: 고객 이름·연락처·매출이 있으므로 PUBLIC_STOCK_ 과 무관하게 staffToken_() 와 맞는 token 이 있어야만 응답합니다.
-      · 토큰은 스크립트 속성 STAFF_TOKEN (YMBike OPS 와 같은 값) — 공개 저장소에는 자리표시자만 둡니다.
-      · CacheService 키 접두사 ymb:v11:sales (60초) · fresh=1 로 즉시 새로 읽기
+      · 개인정보 보호: 응답의 고객 전화번호(phone)는 항상 빈 문자열("")로 비워 내려보내지 않습니다.
+        내용·메모·비고 글에 섞여 있는 전화번호도 maskPhones_()로 **-****로 가려 내보냅니다.
+        (날짜·상태·브랜드·모델·결제총액·입금·잔액·메모·비고·고객명만 포함 — 전화번호는 절대 공개 응답에 넣지 않음)
+      · CacheService 키 접두사 ymb:v12:sales (60초) · fresh=1 로 즉시 새로 읽기
+   ※ [v11] action=sales 신규 — '자전거판매 현황표' 판매 내역(최신순) 반환.
    ※ [v10] 재고 원본 시트를 YMBike OPS와 같은 새 시트로 교체했습니다(2026-12-18).
       · 읽기: '유명바이크 2026 업무일지_V3.0_이전백업 > 재고관리표 ver2' — 이 시트에는 아무것도 쓰지 않음
       · CacheService 키 접두사를 v10으로 올림(옛 시트 재고 캐시와 충돌 방지)
@@ -36,15 +38,15 @@
                                       · token=<직원 토큰> 을 함께 보내면 locations·stockNote 포함
    · ?action=summary&token=...     → 매장 재고 현황: 카테고리별 모델·대수, 위치별 합계 (직원 토큰 필수)
    · ?action=delivery&code=YM-...  → 요청한 출고 코드 1건만 (고객명·연락처 제외)
-   · ?action=sales&token=...&fresh=1 → 판매 내역(자전거판매 현황표) 최신순. 직원 토큰 필수
-                                        (고객명·연락처·결제총액·잔금·진행상태 포함 — 토큰 없으면 unauthorized)
+   · ?action=sales&fresh=1         → 판매 내역(자전거판매 현황표) 최신순. 토큰 없이 공개
+                                        (고객명·전화번호 제외(phone="")·결제총액·잔금·진행상태 포함)
    · 그 외 / 기본 주소          → 안내 JSON 만. 전체 재고 목록은 절대 반환하지 않습니다.
 
    [절대 내보내지 않는 것]
    · 재고관리표 ver2의 내부 열(비고=공급가·메모, MY, SKU, 위치확인, 가격표, 관련링크)은 읽지도 내보내지도 않습니다
    · 위치별 재고 수량 (직원 토큰이 없을 때)
    · 앱접수 / 고객등록 / 출고등록 시트의 모든 행 (손님 이름·연락처)
-   · action=sales 의 판매 내역 — 직원 토큰이 맞을 때만 반환 (PUBLIC_STOCK_ 과 무관)
+   · action=sales 응답의 고객 전화번호 — 항상 빈 문자열("")로 내려보내지 않음 (v12)
    · 전체 재고 목록 (요청해도 최대 30대, 공개 필드 + 직원 토큰일 때 위치 수량만)
 
    [직원 토큰 설정 — 공개 저장소에 실제 값을 올리지 않습니다]
@@ -69,7 +71,7 @@ const SHEET_INBOX     = '앱접수';
 const SHEET_CUSTOMERS = '고객등록';
 const SHEET_DELIVERY  = '출고인증';   // 출고 코드 대장 (유명바이크 발급)
 const SHEET_ACTIVATE  = '출고등록';   // 손님이 앱에서 인증한 기록
-const SHEET_SALES     = '자전거판매 현황표';   // v11: 판매 내역 (새 업무일지 시트 · 읽기 전용 · 직원 토큰 필수)
+const SHEET_SALES     = '자전거판매 현황표';   // v11: 판매 내역 (새 업무일지 시트 · 읽기 전용) / v12: 토큰 없이 공개 · 전화번호는 빈 값
 
 /* ---------------- 재고 원본 시트 (v10) ----------------
    유명바이크 2026 업무일지_V3.0_이전백업 — YMBike OPS 와 같은 새 시트, '재고관리표 ver2'만 읽기 전용으로 봅니다.
@@ -97,7 +99,7 @@ function staffToken_() {
 function isStaff_(token) { if (PUBLIC_STOCK_) return true;
   return isTokenOk_(token);
 }
-/* v11: 판매 내역 전용 잠금 확인 — PUBLIC_STOCK_ 과 무관하게 토큰이 맞아야만 true */
+/* v11: 토큰 일치 확인 (v12부터 action=sales 에서는 사용하지 않음 — 다시 잠글 때 사용) */
 function isTokenOk_(token) {
   const want = staffToken_();
   const got = String(token == null ? '' : token).trim();
@@ -244,7 +246,7 @@ function readFees_() {
 
 function getBoot_() {
   const cache = scriptCache_();
-  const key = 'ymb:v11:boot';
+  const key = 'ymb:v12:boot';
   if (cache) {
     try {
       const hit = cache.get(key);
@@ -254,7 +256,7 @@ function getBoot_() {
   const fees = readFees_();
   const body = {
     ok: true,
-    version: 11,
+    version: 12,
     updated: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'),
     countFees: fees.length,
     fees: fees
@@ -945,9 +947,9 @@ function getSummary_(params) {
 }
 
 /* ============================================================================
-   판매 내역 (v11) — '자전거판매 현황표' (새 업무일지 시트 · 읽기 전용)
-   · 고객 이름·연락처·매출이 있으므로 직원 토큰이 맞을 때만 반환합니다.
-   · PUBLIC_STOCK_ 과 무관하게 isTokenOk_() 로 검사합니다 (토큰 없으면 unauthorized).
+   판매 내역 (v12) — '자전거판매 현황표' (새 업무일지 시트 · 읽기 전용)
+   · 토큰 검사를 없앴습니다 — 토큰 없이 바로 열립니다 (v12).
+   · 개인정보 보호: 고객 전화번호 열은 읽지도 않고, 응답의 phone 은 항상 "" 입니다.
    ============================================================================ */
 function pad2_(n) { return (n < 10 ? '0' : '') + n; }
 function normSalesDate_(v) {
@@ -991,6 +993,13 @@ function formatPhone_(v) {
   if (d.length < 11) return d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6);
   return d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7);
 }
+/* v12: 자유 텍스트(내용·메모·비고)에 적혀 있는 전화번호도 가려서 내보내지 않습니다. */
+function maskPhones_(v) {
+  let s = String(v == null ? '' : v);
+  s = s.replace(/(01[016789])[\s.\-]?\d{3,4}[\s.\-]?\d{4}(?=\D|$)/g, '$1-****-****');
+  s = s.replace(/(0[2-6][0-9]?)[\s.\-]?\d{3,4}[\s.\-]?\d{4}(?=\D|$)/g, '$1-***-****');
+  return s;
+}
 function readSales_() {
   let ss = null;
   try { ss = SpreadsheetApp.openById(DB_BOOK_ID); } catch (ignore) { ss = db_(); }
@@ -1009,7 +1018,7 @@ function readSales_() {
   const ix = {
     completed: col(['완료일시']), status: col(['구분']), brand: col(['수입사']), content: col(['내용']),
     date: col(['계약일']), due: col(['예정일']), model: col(['모델명(사이즈,규격)', '모델명']),
-    memo: col(['진행메모']), name: col(['성명', '고객명']), phone: col(['전화번호']),
+    memo: col(['진행메모']), name: col(['성명', '고객명']),   /* v12: 전화번호 열은 읽지 않습니다 */
     total: col(['결제총액']), paid: col(['입금액']), balance: col(['잔금']), note: col(['비고']),
     doneAt: col(['실제완료일시'])
   };
@@ -1037,14 +1046,14 @@ function readSales_() {
       status: mapSaleStatus_(statusRaw),
       brand: val(ix.brand),
       model: model,
-      content: content,
-      memo: val(ix.memo),
+      content: maskPhones_(content),
+      memo: maskPhones_(val(ix.memo)),
       name: name,
-      phone: formatPhone_(val(ix.phone)),
+      phone: '',   /* v12: 공개 응답에는 전화번호를 절대 넣지 않습니다 */
       total: total,
       paid: paid,
       balance: balance,
-      note: val(ix.note),
+      note: maskPhones_(val(ix.note)),
       _r: r + 1
     });
   }
@@ -1056,12 +1065,10 @@ function readSales_() {
   return out;
 }
 function getSales_(params) {
-  if (!isTokenOk_(params && params.token)) {
-    return json_({ ok: false, error: 'unauthorized', message: '판매 내역은 직원 토큰이 필요합니다.' });
-  }
+  /* v12: 토큰 검사 없음 — 토큰 없이 바로 반환합니다. */
   const fresh = trim_(params && params.fresh) === '1';
   const cache = scriptCache_();
-  const base = 'ymb:v11:sales';
+  const base = 'ymb:v12:sales';
   if (cache && !fresh) {
     try {
       const metaTxt = cache.get(base + ':meta');
@@ -1079,7 +1086,7 @@ function getSales_(params) {
             if (!got[keys[i]]) { ok = false; break; }
             items = items.concat(JSON.parse(got[keys[i]]));
           }
-          if (ok) return text_(JSON.stringify({ ok: true, version: 11, updated: meta.updated, sheet: SHEET_SALES, count: items.length, items: items }));
+          if (ok) return text_(JSON.stringify({ ok: true, version: 12, updated: meta.updated, sheet: SHEET_SALES, count: items.length, items: items }));
         }
       }
     } catch (ignore) {}
@@ -1089,7 +1096,7 @@ function getSales_(params) {
     return json_({ ok: false, error: 'sales_failed', message: String(err) });
   }
   const updated = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
-  const body = { ok: true, version: 11, updated: updated, sheet: SHEET_SALES, count: items.length, items: items };
+  const body = { ok: true, version: 12, updated: updated, sheet: SHEET_SALES, count: items.length, items: items };
   const txt = JSON.stringify(body);
   if (cache) {
     try {
@@ -1150,7 +1157,7 @@ function doGet(e) {
   return json_({
     ok: true,
     service: 'YMBike 판매상담 앱 시트 연동',
-    version: 11,
+    version: 12,
     actions: ['boot', 'recommend', 'summary', 'delivery', 'sales']
   });
 }
@@ -1341,10 +1348,9 @@ function 테스트_요약() {
 }
 
 function 테스트_판매내역() {
-  Logger.log('판매(토큰없음): %s', getSales_({}).getContent());
-  const res = getSales_({ token: staffToken(), fresh: '1' }).getContent();
+  const res = getSales_({ fresh: '1' }).getContent();
   const d = JSON.parse(res);
-  Logger.log('판매: ok=%s count=%s updated=%s', d.ok, d.count, d.updated);
+  Logger.log('판매(토큰없음): ok=%s version=%s count=%s updated=%s', d.ok, d.version, d.count, d.updated);
   Logger.log(res.slice(0, 600));
 }
 

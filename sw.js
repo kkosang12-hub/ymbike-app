@@ -1,19 +1,19 @@
 /* YMBike 서비스 워커 — 오프라인에서도 앱이 열립니다. */
-const CACHE = 'ymbike-v58';
+const CACHE = 'ymbike-v59';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=57',
-  './config.js?v=57',
-  './data.js?v=57',
-  './manual-data.js?v=57',
-  './app.js?v=57',
-  './manifest.json?v=57',
-  './assets/icon-192.png?v=57',
-  './assets/icon-512.png?v=57',
-  './assets/icon-maskable-512.png?v=57',
-  './assets/apple-touch-icon.png?v=57',
-  './assets/favicon-32.png?v=57'
+  './styles.css?v=58',
+  './config.js?v=58',
+  './data.js?v=58',
+  './manual-data.js?v=58',
+  './app.js?v=58',
+  './manifest.json?v=58',
+  './assets/icon-192.png?v=58',
+  './assets/icon-512.png?v=58',
+  './assets/icon-maskable-512.png?v=58',
+  './assets/apple-touch-icon.png?v=58',
+  './assets/favicon-32.png?v=58'
 ];
 
 self.addEventListener('install', (e) => {
