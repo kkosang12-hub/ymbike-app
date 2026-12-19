@@ -3935,7 +3935,9 @@
       return h;
     }
 
+    /* v61: 왼쪽 칼럼(지표 + 위치별 보유)을 한 묶음으로 — 넓은 화면에서 두 카드 사이가 벌어지지 않게 */
     h += '<div class="inv-wrap" id="invOverview"' + (searching ? " hidden" : "") + ">";
+    h += '<div class="inv-side">';
     h += '<div class="inv-stats"><div class="stat-grid">' +
       '<div class="stat lime"><div class="k">보유 대수</div><div class="v">' + (d.units || 0) + '<small>대</small></div><div class="x">총재고 &gt; 0</div></div>' +
       '<div class="stat"><div class="k">모델 수</div><div class="v">' + (d.models || 0) + '<small>종</small></div><div class="x">색상·사이즈 제외</div></div>' +
@@ -3947,6 +3949,7 @@
       [["1층", bp.f1], ["복층", bp.loft], ["2층조립", bp.f2], ["4층박스", bp.box4]].map(function (r) {
         return '<div class="place"><i>' + r[0] + "</i><b>" + (r[1] || 0) + "</b></div>";
       }).join("") + "</div></div>";
+    h += "</div>"; /* /.inv-side */
 
     const cats = (d.cats || []).filter(function (c) { return c.units > 0; });
     h += '<div class="section inv-cats"><div class="section-head"><h2>카테고리</h2></div>' +

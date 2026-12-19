@@ -1044,10 +1044,11 @@ body.drawer-open{overflow:hidden}
 /* 매장 재고 — 왼쪽 요약·위치, 오른쪽 카테고리 */
 @media (min-width:1000px){
   .inv-wrap{display:grid; grid-template-columns:minmax(0,360px) minmax(0,1fr); gap:14px 18px; align-items:start}
+  .inv-side{grid-column:1; grid-row:1; display:flex; flex-direction:column; gap:14px; min-width:0}
   .inv-stats{grid-column:1; grid-row:1}
-  .inv-places{grid-column:1; grid-row:2; margin-top:0}
-  .inv-cats{grid-column:2; grid-row:1 / span 2; margin-top:0}
-  .inv-note{grid-column:1 / -1; grid-row:3; margin-top:0}
+  .inv-places{margin-top:0}
+  .inv-cats{grid-column:2; grid-row:1; margin-top:0}
+  .inv-note{grid-column:1 / -1; grid-row:2; margin-top:0}
   .inv-stats .stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   /* v61: 윗선 맞춤 — '카테고리' 제목이 타일을 밀어내지 않게 데스크톱에서는 감추고,
      첫 타일 줄을 왼쪽 '보유 대수 / 모델 수' 카드 상단과 같은 높이에 둡니다. */
