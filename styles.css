@@ -627,6 +627,20 @@ body.drawer-open{overflow:hidden}
 .cx-genres .chip.active{background:var(--teal); color:#1E293B; border-color:var(--teal)}
 .cx-genres .chip.active svg{color:#1E293B}
 
+/* v63: 조건 카드 하단 푸터 — 현재 조건 요약 + 조건 초기화 */
+.cx-foot{
+  grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:11px 18px 12px; border-top:1px solid var(--line-2); background:var(--carton);
+}
+.cx-foot-sum{display:flex; flex-direction:column; gap:1px; min-width:0}
+.cx-foot-k{font-size:calc(9.5px * var(--fs,1)); font-weight:850; letter-spacing:.12em; color:var(--muted-2)}
+.cx-foot-sum b{
+  font-size:calc(11.5px * var(--fs,1)); font-weight:800; color:var(--ink-2); letter-spacing:-.01em;
+  font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.cx-reset{flex:none; height:32px; padding:0 11px; font-size:calc(11px * var(--fs,1)); font-weight:800; gap:5px}
+.cx-reset svg{width:13px; height:13px}
+
 /* ---------- 결과 헤더 ----------
    v61: 헤더(추천 자전거 · 조건에 맞는 N대 · 키/장르)가 결과 목록 밖으로 나와
    넓은 화면에서는 두 칼럼 전체 위 한 줄(그리드 1행)로 놓입니다. */
@@ -655,11 +669,15 @@ body.drawer-open{overflow:hidden}
 .bc-foot .bc-loc{margin-top:0}
 .bc-foot .bc-acts{margin-top:12px}
 .bike-card:hover{border-color:rgba(31,41,55,.16); box-shadow:var(--shadow-lg)}
-.bc-top{display:flex; align-items:flex-start; justify-content:space-between; gap:12px}
+.bc-top{display:flex; flex-direction:column; align-items:stretch; gap:3px}
 .bc-brand{
   font-size:calc(10px * var(--fs,1)); font-weight:850; letter-spacing:.16em; text-transform:uppercase;
-  color:var(--muted-2); padding-top:5px;
+  color:var(--muted-2);
 }
+/* v63: 모델명과 가격은 같은 가로줄 — 왼쪽 모델명 · 오른쪽 가격.
+   line-height(모델명 1.25 × 18.5px ≈ 23px)와 가격 숫자(23px line-height:1)가 같아
+   위쪽을 맞추면 한 줄일 때도 두 줄 모델명일 때도 가격이 첫 줄 가운데에 옵니다. */
+.bc-head{display:flex; align-items:flex-start; justify-content:space-between; gap:10px; min-width:0}
 .bc-price{
   flex:none; display:flex; align-items:baseline; gap:2px;
   font-variant-numeric:tabular-nums;
@@ -668,7 +686,7 @@ body.drawer-open{overflow:hidden}
 .bc-price b.ask{font-size:calc(15px * var(--fs,1)); font-weight:800; color:var(--muted)}
 .bc-price i{font-style:normal; font-size:calc(11.5px * var(--fs,1)); font-weight:800; color:var(--muted-2); margin-left:2px}
 .bc-name{
-  margin-top:5px; font-size:calc(18.5px * var(--fs,1)); font-weight:850; letter-spacing:-.04em; line-height:1.25;
+  margin-top:0; flex:1 1 auto; min-width:0; font-size:calc(18.5px * var(--fs,1)); font-weight:850; letter-spacing:-.04em; line-height:1.25;
   color:var(--ink);
   overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
 }
@@ -684,6 +702,18 @@ body.drawer-open{overflow:hidden}
   background:var(--mint); border-color:var(--lime-line); color:#1E293B; font-weight:800;
 }
 .bc-tags .tg.hit svg{width:11px; height:11px; stroke-width:2.6}
+/* v63: 카드가 나란히 2열(또는 3열)로 놓이는 폭에서는 태그가 1줄이든 2줄이든
+   태그 영역 높이를 2줄(23 + 5 + 23 = 51px)로 고정 — 같은 행 카드들의 사양 구분선·
+   재고 박스·버튼 줄이 일자로 맞습니다. */
+@media (min-width:760px) and (max-width:1179.98px){
+  .bike-list .bc-tags{min-height:51px}
+}
+@media (min-width:1180px){
+  .bike-list.inv-results .bc-tags{min-height:51px}
+}
+@media (min-width:1650px){
+  .bike-list .bc-tags{min-height:51px}
+}
 
 .bc-specs{
   display:grid; grid-template-columns:1fr 1fr; gap:0; margin-top:13px;
@@ -1148,28 +1178,45 @@ body.drawer-open{overflow:hidden}
   .view{padding:20px 32px 28px}
 }
 @media (min-width:1180px){
-  /* v61: 1행 = 헤더(두 칼럼 전체 폭), 2행 = 왼쪽 필터 카드 · 오른쪽 결과.
-     그래서 왼쪽 카드 상단과 오른쪽 첫 카드 상단이 같은 높이에서 시작합니다. */
-  .cx-body{display:grid; grid-template-columns:minmax(0,430px) minmax(0,1fr); column-gap:22px; row-gap:10px; align-items:start}
-  .cx-body > .cx-card{display:block; grid-column:1; grid-row:2}
-  .cx-body > .res-head{grid-column:1 / -1; grid-row:1; margin-top:0; margin-bottom:0}
-  .cx-body > .res-sec{grid-column:2; grid-row:2; margin-top:0}
+  /* v61: 1행 = 헤더(두 칼럼 전체 폭), 2행 = 왼쪽 조건 칼럼 · 오른쪽 결과.
+     왼쪽 칼럼 상단과 오른쪽 첫 카드 상단이 같은 높이에서 시작합니다.
+     v63: 왼쪽 칼럼(.cx-side) = 조건 카드 + 그 아래 2×2 컴팩트 바로가기 타일 */
+  .cx-body{display:grid; grid-template-columns:minmax(0,430px) minmax(0,1fr); grid-template-areas:"head head" "side res"; column-gap:22px; row-gap:10px; align-items:start}
+  .cx-body > .cx-side{grid-area:side; display:flex; flex-direction:column; gap:10px; min-width:0}
+  .cx-body > .cx-side > .cx-card{display:flex; flex-direction:column; flex:1 1 auto}
+  .cx-body > .cx-side > .cx-card > .cx-foot{margin-top:auto}
+  .cx-body > .res-head{grid-area:head; margin-top:0; margin-bottom:0}
+  .cx-body > .res-sec{grid-area:res; margin-top:0}
   .cx-body .cx-step{border-top:1px solid var(--line-2); border-right:0; padding:15px 18px 16px}
   .cx-body .cx-step:first-child{border-top:0}
   .cx-body .cx-big > span{font-size:calc(52px * var(--fs,1))}
   .cx-body .cx-select{height:46px}
+  /* v63: 바로가기 타일 — 왼쪽 칼럼 2×2 컴팩트 */
+  .cx-body .cx-quick{grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:0}
+  .cx-body .cx-quick .quick{flex-direction:row; align-items:center; gap:9px; padding:8px 11px; border-radius:15px}
+  .cx-body .cx-quick .quick .qi{width:30px; height:30px; border-radius:9px; flex:none}
+  .cx-body .cx-quick .quick .qi svg{width:15px; height:15px}
+  .cx-body .cx-quick .quick .qt{min-width:0}
+  .cx-body .cx-quick .quick .qt strong{font-size:calc(12px * var(--fs,1)); line-height:1.25}
+  .cx-body .cx-quick .quick .qt small{font-size:calc(9.5px * var(--fs,1)); margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .res-sec{margin-top:0}
   .bike-list{grid-template-columns:minmax(0,1fr)}
+}
+/* v63: 좁은 화면에서는 .cx-side 묶음을 풀어 예전 순서(조건 카드 → 결과 헤더 → 결과 → 바로가기) 유지 */
+@media (max-width:1179.98px){
+  .cx-body{display:flex; flex-direction:column}
+  .cx-side{display:contents}
+  .cx-side > .cx-card{order:1}
+  .cx-body > .res-head{order:2}
+  .cx-body > .res-sec{order:3}
+  .cx-side > .cx-quick{order:4}
 }
 /* 넓은 결과 영역(약 900px 이상)에서는 카드 2열로 */
 @media (min-width:1650px){
   .bike-list{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
-/* 창이 충분히 높을 때만 컨피규레이터를 붙박이로 (상단 바 50px + 여유) */
-@media (min-width:1180px) and (min-height:860px){
-  .cx-body > .cx-card{position:sticky; top:66px}
-}
+/* v63: 왼쪽 칼럼이 카드 + 타일로 뷰포트를 채우므로 붙박이(sticky)는 두지 않습니다. */
 
 @media (max-width:400px){
   .cx-big > span{font-size:calc(48px * var(--fs,1))}

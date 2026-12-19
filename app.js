@@ -1280,6 +1280,37 @@
     }
     const cmp = $("#findCmp");
     if (cmp) cmp.innerHTML = findCmpBarHTML();
+    fitCxColumn();
+  }
+
+  /* v63: 넓은 화면(≥1180px)에서 왼쪽 칼럼(조건 카드 + 바로가기 타일)의 바닥을
+     오른쪽 추천 카드 첫 두 줄의 바닥선에 맞춥니다.
+     왼쪽이 짧으면 조건 카드의 min-height 를 늘려 채우고, 이미 길면 그대로 둡니다. */
+  function fitCxColumn() {
+    const body = document.querySelector(".cx-body");
+    const side = body && body.querySelector(".cx-side");
+    if (!body || !side) return;
+    const card = side.querySelector(".cx-card");
+    if (!card) return;
+    card.style.minHeight = "";
+    if (window.innerWidth < 1180) return;
+    const cards = Array.prototype.slice.call(body.querySelectorAll(".res-sec .bike-card"));
+    if (!cards.length) return;
+    const rowTops = [];
+    cards.forEach(function (c) {
+      const t = Math.round(c.getBoundingClientRect().top);
+      if (!rowTops.some(function (x) { return Math.abs(x - t) <= 2; })) rowTops.push(t);
+    });
+    const rows = rowTops.sort(function (a, b) { return a - b; }).slice(0, 2);
+    let bottom = 0;
+    cards.forEach(function (c) {
+      const r = c.getBoundingClientRect();
+      if (rows.some(function (t) { return Math.abs(Math.round(r.top) - t) <= 2; })) bottom = Math.max(bottom, r.bottom);
+    });
+    if (!bottom) return;
+    const extra = side.offsetHeight - card.offsetHeight; /* 타일 높이 + 사이 간격 */
+    const need = Math.round(bottom - side.getBoundingClientRect().top - extra);
+    if (need > 0) card.style.minHeight = need + "px";
   }
 
   function specText(it) {
@@ -1311,19 +1342,19 @@
     if (it.weight) meta.push(/kg/i.test(it.weight) ? it.weight : it.weight + " kg");
 
     let h = '<article class="bike-card">';
+    /* v63: 브랜드는 위에 작게, 모델명과 가격은 같은 가로줄에 나란히(왼쪽 모델명 · 오른쪽 가격) */
     h += '<div class="bc-top"><span class="bc-brand">' + esc(brand) + "</span>" +
+      '<div class="bc-head"><h3 class="bc-name">' + esc(name) + "</h3>" +
       '<div class="bc-price">' + (it.price
         ? "<b>" + it.price.toLocaleString("ko-KR") + "</b><i>원</i>"
-        : '<b class="ask">매장 문의</b>') + "</div></div>";
-    h += '<h3 class="bc-name">' + esc(name) + "</h3>";
+        : '<b class="ask">매장 문의</b>') + "</div></div></div>";
 
-    if (tags.length || meta.length) {
-      h += '<div class="bc-tags">' + tags.slice(0, 4).map(function (r) {
-        return '<span class="tg hit">' + ic("check") + esc(r) + "</span>";
-      }).join("") + meta.map(function (m) {
-        return '<span class="tg">' + esc(m) + "</span>";
-      }).join("") + "</div>";
-    }
+    /* v63: 태그가 1줄인 카드와 2줄인 카드의 사양 시작선을 맞추기 위해 태그 영역은 항상 둡니다 */
+    h += '<div class="bc-tags">' + tags.slice(0, 4).map(function (r) {
+      return '<span class="tg hit">' + ic("check") + esc(r) + "</span>";
+    }).join("") + meta.map(function (m) {
+      return '<span class="tg">' + esc(m) + "</span>";
+    }).join("") + "</div>";
 
     const specs = [];
     if (it.drive) specs.push(["변속", it.drive]);
@@ -1492,6 +1523,11 @@
     return findBudget().label;
   }
 
+  /* v63: 왼쪽 조건 카드 하단 — 지금 고른 조건 요약 */
+  function cxFootText() {
+    return "키 " + RC.height + "cm · 예산 " + budgetText() + " · " + genreLabel();
+  }
+
   /* 장르 칩 아이콘 — 칩이지만 아이콘은 조용하게 */
   const GENRE_ICON = { all: "layers", road: "road", gravel: "gravel", mtb: "mtb", hybrid: "hybrid", folding: "fold", kids: "user", ebike: "speed" };
 
@@ -1501,8 +1537,9 @@
     const ids = genreIds();
     pageHead("매장 판매 상담", "", "consult");
 
-    /* 바이크 컨피규레이터 — 3단계를 한 장의 카드에 */
+    /* 바이크 컨피규레이터 — 3단계를 한 장의 카드에 (v63: 카드 + 바로가기 타일을 왼쪽 칼럼 .cx-side 로 묶음) */
     let h = '<div class="cx-body">';
+    h += '<div class="cx-side">';
     h += '<div class="cx-card">';
 
     /* 1) 손님 키 — 큰 수치 + 슬라이더 + 드롭다운이 서로 맞춰 움직입니다 */
@@ -1546,7 +1583,28 @@
           ic(GENRE_ICON[x.id] || "bike") + "<span>" + esc(x.label) + "</span></button>";
       }).join("") + "</div></div>";
 
+    /* v63: 카드 하단 — 지금 고른 조건 요약 + 조건 초기화 (넓은 화면에서는 margin-top:auto 로 바닥에) */
+    h += '<div class="cx-foot">' +
+      '<div class="cx-foot-sum"><span class="cx-foot-k">현재 조건</span><b id="cxFootSum">' + esc(cxFootText()) + "</b></div>" +
+      '<button class="btn btn-light btn-sm cx-reset" type="button" data-act="find-reset">' + ic("trash") + "초기화</button>" +
+      "</div>";
+
     h += "</div>"; /* /.cx-card */
+
+    /* v63: 바로가기 타일 — 데스크톱에서는 왼쪽 칼럼(조건 카드 바로 아래) 2×2 컴팩트 타일로,
+       좁은 화면에서는 예전처럼 결과 목록 아래에 놓입니다. */
+    const quick = [
+      { href: "#/f/inventory", icon: "box", t: "매장 재고", s: "카테고리별 보유 대수" },
+      { href: "#/f/fit", icon: "ruler", t: "정밀 피팅", s: "안장 · 프레임 계산 근거" },
+      { href: "#/f/garage", icon: "qr", t: "출고 인증", s: "프레임 QR · 무상점검" },
+      { href: "#/f/pressure", icon: "gauge", t: "공기압", s: "타이어 폭 · 체중 PSI" }
+    ];
+    h += '<div class="quick-grid cx-quick">' + quick.map(function (q) {
+      return '<a class="quick" href="' + q.href + '"><span class="qi">' + ic(q.icon) + "</span>" +
+        "<span class=\"qt\"><strong>" + esc(q.t) + "</strong><small>" + esc(q.s) + "</small></span></a>";
+    }).join("") + "</div>";
+
+    h += "</div>"; /* /.cx-side */
 
     /* 결과 — v61: 헤더(추천 자전거 · 조건에 맞는 N대 · 키/장르)를 결과 목록 밖으로 빼
        넓은 화면에서는 두 칼럼 전체 위 한 줄, 좁은 화면에서는 필터 카드 아래 한 줄로 놓습니다. */
@@ -1560,18 +1618,6 @@
       '<div id="findCmp">' + findCmpBarHTML() + "</div></div>";
 
     h += "</div>"; /* /.cx-body */
-
-    /* 바로가기 */
-    const quick = [
-      { href: "#/f/inventory", icon: "box", t: "매장 재고", s: "카테고리별 보유 대수" },
-      { href: "#/f/fit", icon: "ruler", t: "정밀 피팅", s: "안장 · 프레임 계산 근거" },
-      { href: "#/f/garage", icon: "qr", t: "출고 인증", s: "프레임 QR · 무상점검" },
-      { href: "#/f/pressure", icon: "gauge", t: "공기압", s: "타이어 폭 · 체중 PSI" }
-    ];
-    h += '<div class="quick-grid">' + quick.map(function (q) {
-      return '<a class="quick" href="' + q.href + '"><span class="qi">' + ic(q.icon) + "</span>" +
-        "<span class=\"qt\"><strong>" + esc(q.t) + "</strong><small>" + esc(q.s) + "</small></span></a>";
-    }).join("") + "</div>";
 
     return h;
   }
@@ -1628,6 +1674,8 @@
     if (v2) v2.textContent = String(RC.height);
     const sub = $("#findSub");
     if (sub) sub.textContent = "키 " + RC.height + "cm · " + genreLabel();
+    const foot = $("#cxFootSum");
+    if (foot) foot.textContent = cxFootText();
     RC.size = "";
     RC.frameSize = "";
   }
@@ -3821,12 +3869,13 @@
     if (it.weight) tags.push('<span class="tg">' + esc(/kg/i.test(it.weight) ? it.weight : it.weight + " kg") + "</span>");
 
     let h = '<article class="bike-card">';
+    /* v63: 브랜드는 위에 작게, 모델명과 가격은 같은 가로줄에 나란히 */
     h += '<div class="bc-top"><span class="bc-brand">' + esc(brand) + "</span>" +
+      '<div class="bc-head"><h3 class="bc-name">' + esc(name) + "</h3>" +
       '<div class="bc-price">' + (it.price
         ? "<b>" + it.price.toLocaleString("ko-KR") + "</b><i>원</i>"
-        : '<b class="ask">매장 문의</b>') + "</div></div>";
-    h += '<h3 class="bc-name">' + esc(name) + "</h3>";
-    if (tags.length) h += '<div class="bc-tags">' + tags.join("") + "</div>";
+        : '<b class="ask">매장 문의</b>') + "</div></div></div>";
+    h += '<div class="bc-tags">' + tags.join("") + "</div>";
 
     const specs = [];
     if (it.drive) specs.push(["변속", it.drive]);
@@ -4416,6 +4465,7 @@
     document.querySelectorAll(".rail-item").forEach((r) => r.classList.toggle("active", r.getAttribute("data-nav") === railKey));
     try { bindCommon(); } catch (e) { console.error(e); }
     if (bindFn) { try { bindFn(); } catch (e) { console.error(e); } }
+    try { fitCxColumn(); } catch (e) { console.error(e); }
     document.title = parts[0] === "welcome" ? "간편 등록 · YMBike" : (fkey ? (FEATURE_TITLES[fkey] || "YMBike") + " · YMBike" : "YMBike 판매상담");
     if (parts[1] === "weather") { const box = $("#weatherLive"); if (box) loadWeather(); }
   }
@@ -4786,6 +4836,12 @@
   const railSyncBtn = $("#railSync");
   if (railSyncBtn) railSyncBtn.addEventListener("click", resyncSheet);
   window.addEventListener("resize", paintSyncChip);
+  /* v63: 창 너비가 바뀌면 왼쪽 칼럼 높이 맞춤을 다시 계산 */
+  let cxFitTimer = 0;
+  window.addEventListener("resize", function () {
+    clearTimeout(cxFitTimer);
+    cxFitTimer = setTimeout(function () { try { fitCxColumn(); } catch (e) {} }, 120);
+  });
   window.addEventListener("online", function () { paintSyncChip(); if (!BOOT.ok && !BOOT.syncing) fetchBoot(true); });
   window.addEventListener("offline", paintSyncChip);
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") paintSyncChip(); });
