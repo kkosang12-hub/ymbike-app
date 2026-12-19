@@ -1,7 +1,13 @@
 /* ============================================================================
-   유명바이크(YMBike) 판매상담 앱 ↔ 구글 시트 연동  —  Google Apps Script   (v12)
+   유명바이크(YMBike) 판매상담 앱 ↔ 구글 시트 연동  —  Google Apps Script   (v13)
    ----------------------------------------------------------------------------
    ※ 이 파일은 "구글 시트에 붙이는 코드"입니다. 유명바이크 앱(웹앱)에 넣는 코드가 아닙니다.
+   ※ [v13] action=search 신규 — 매장 재고 화면의 검색창.
+      · 재고관리표 ver2에서 총재고>0 인 행을 모델명·브랜드·카테고리·색상·사이즈로 검색해
+        recommend 와 같은 카드 필드(+위치별 수량 locations·stockNote)로 최대 30개씩(offset 페이징) 반환합니다.
+      · 전체 재고 목록은 내보내지 않고, 검색어에 맞는 행만 돌려줍니다.
+        CacheService 키 접두사 ymb:v13:search (120초) · 빈 검색어는 빈 목록.
+      · action=boot version 13 (캐시 키 ymb:v13:boot)
    ※ [v12] action=sales — 토큰 검사를 없애 판매 내역(최신순)이 토큰 없이 바로 열립니다.
       · 시트: '유명바이크 2026 업무일지_V3.0_이전백업 > 자전거판매 현황표' (읽기 전용 · 아무것도 쓰지 않음)
       · 개인정보 보호: 응답의 고객 전화번호(phone)는 항상 빈 문자열("")로 비워 내려보내지 않습니다.
@@ -40,6 +46,10 @@
    · ?action=delivery&code=YM-...  → 요청한 출고 코드 1건만 (고객명·연락처 제외)
    · ?action=sales&fresh=1         → 판매 내역(자전거판매 현황표) 최신순. 토큰 없이 공개
                                         (고객명·전화번호 제외(phone="")·결제총액·잔금·진행상태 포함)
+   · ?action=search&q=스팅거&limit=30&offset=0
+                                   → 매장 재고 검색(v13): 모델명·브랜드·카테고리·색상·사이즈로
+                                      총재고>0 행을 찾아 카드 필드(+locations·stockNote)로 최대 30개 반환
+                                      (offset 으로 다음 30개 · 전체 재고 목록은 반환하지 않음)
    · 그 외 / 기본 주소          → 안내 JSON 만. 전체 재고 목록은 절대 반환하지 않습니다.
 
    [절대 내보내지 않는 것]
@@ -246,7 +256,7 @@ function readFees_() {
 
 function getBoot_() {
   const cache = scriptCache_();
-  const key = 'ymb:v12:boot';
+  const key = 'ymb:v13:boot';
   if (cache) {
     try {
       const hit = cache.get(key);
@@ -256,7 +266,7 @@ function getBoot_() {
   const fees = readFees_();
   const body = {
     ok: true,
-    version: 12,
+    version: 13,
     updated: Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'),
     countFees: fees.length,
     fees: fees
@@ -891,6 +901,114 @@ function getRecommend_(params) {
 }
 
 /* ============================================================================
+   매장 재고 검색 (v13) — 매장 재고 화면(#/f/inventory) 상단 검색창
+   · 재고관리표 ver2(총재고>0)를 '모델명 · 브랜드 · 카테고리 · 색상 · 사이즈'로 검색합니다.
+   · recommend 와 같은 공개 카드 필드 + 위치별 수량(locations·stockNote)을 돌려줍니다.
+   · 전체 재고 목록은 내보내지 않고, 검색어에 맞는 행만 offset/limit(최대 30)로 잘라 반환합니다.
+   ============================================================================ */
+function normSearch_(s) {
+  return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ' ').trim();
+}
+function getSearch_(params) {
+  const qRaw = trim_(params && params.q);
+  const q = normSearch_(qRaw).slice(0, 40);
+  const staff = isStaff_(params && params.token);
+  const limRaw = Math.round(num_(params && params.limit));
+  const limit = Math.max(1, Math.min(REC_LIMIT_MAX, limRaw > 0 ? limRaw : REC_LIMIT_MAX));
+  const offRaw = Math.round(num_(params && params.offset));
+  const offset = Math.max(0, Math.min(3000, offRaw > 0 ? offRaw : 0));
+  if (!q) return json_({ ok: true, q: '', total: 0, count: 0, offset: 0, limit: limit, items: [] });
+
+  const cache = scriptCache_();
+  const ck = 'ymb:v13:search:' + digest_([q, limit, offset, staff ? 'S' : 'P'].join('|'));
+  if (cache) {
+    try {
+      const hit = cache.get(ck);
+      if (hit) return text_(hit);
+    } catch (ignore) {}
+  }
+
+  let inv = [];
+  try {
+    inv = getSanitizedInventory_();
+  } catch (err) {
+    return json_({ ok: false, error: 'search_failed', message: String(err) });
+  }
+
+  const tokens = q.split(' ').filter(function (t) { return !!t; });
+  const rows = [];
+  for (let i = 0; i < inv.length; i++) {
+    const it = inv[i];
+    const model = String(it.model || '');
+    const brand = String(it.brand || '');
+    const hay = normSearch_([brand, model, it.cat || '', it.color || '', it.size || ''].join(' '));
+    const hayFlat = hay.replace(/\s+/g, '');
+    let ok = true;
+    for (let k = 0; k < tokens.length; k++) {
+      /* 띄어쓰기를 무시한 검색어('스팅거SE')도 찾도록 공백 제거본도 함께 봅니다 */
+      if (hay.indexOf(tokens[k]) < 0 && hayFlat.indexOf(tokens[k]) < 0) { ok = false; break; }
+    }
+    if (!ok) continue;
+    /* 관련도 — 모델명이 검색어로 시작 > 브랜드가 시작 > 모델명 포함 > 그 외 */
+    const ml = model.toLowerCase(), bl = brand.toLowerCase();
+    let score = 1;
+    if (ml.indexOf(q) === 0) score = 5;
+    else if (bl.indexOf(q) === 0) score = 4;
+    else if (ml.indexOf(q) >= 0) score = 3;
+    else if (bl.indexOf(q) >= 0) score = 2;
+    rows.push({ it: it, score: score });
+  }
+  rows.sort(function (a, b) {
+    if (b.score !== a.score) return b.score - a.score;
+    const ka = [a.it.brand || '', a.it.model || '', a.it.size || '', a.it.color || ''].join(' ');
+    const kb = [b.it.brand || '', b.it.model || '', b.it.size || '', b.it.color || ''].join(' ');
+    if (ka < kb) return -1;
+    if (ka > kb) return 1;
+    return 0;
+  });
+
+  const total = rows.length;
+  const out = [];
+  for (let i = offset; i < rows.length && out.length < limit; i++) {
+    const r = rows[i].it;
+    const frameNote = [r.frame, r.weight ? ('무게 ' + r.weight) : ''].filter(function (x) { return !!x; }).join(' · ');
+    const item = {
+      brand: r.brand,
+      model: r.model,
+      category: r.cat,
+      size: r.size,
+      color: r.color,
+      price: r.price,
+      recommendedHeight: r.recommendedHeight,
+      frameNote: frameNote || '매장 실측 확인',
+      inStock: true,
+      fitMatchReason: '',
+      drive: r.drive,
+      brake: r.brake,
+      frame: r.frame,
+      weight: r.weight
+    };
+    if (staff) {
+      item.locations = {
+        f1: r.loc ? r.loc.f1 : 0,
+        loft: r.loc ? r.loc.loft : 0,
+        f2: r.loc ? r.loc.f2 : 0,
+        box4: r.loc ? r.loc.box4 : 0,
+        total: r.loc ? r.loc.total : 0
+      };
+      item.stockNote = stockNote_(item.locations);
+    }
+    out.push(item);
+  }
+  const body = { ok: true, q: qRaw, total: total, count: out.length, offset: offset, limit: limit, items: out };
+  const txt = JSON.stringify(body);
+  if (cache && txt.length < 95000) {
+    try { cache.put(ck, txt, 120); } catch (ignore) {}
+  }
+  return text_(txt);
+}
+
+/* ============================================================================
    매장 재고 현황 (직원 토큰 필수) — 카테고리별 모델 수·보유 대수, 위치별 합계
    ============================================================================ */
 function getSummary_(params) {
@@ -1149,6 +1267,7 @@ function doGet(e) {
 
   if (action === 'delivery' || params.code) return getDelivery_(params);
   if (action === 'sales') return getSales_(params);
+  if (action === 'search' || action === 'stocksearch') return getSearch_(params);
   if (action === 'recommend') return getRecommend_(params);
   if (action === 'summary' || action === 'stock') return getSummary_(params);
   if (action === 'boot' || action === 'fees' || action === 'meta') return getBoot_();
@@ -1157,8 +1276,8 @@ function doGet(e) {
   return json_({
     ok: true,
     service: 'YMBike 판매상담 앱 시트 연동',
-    version: 12,
-    actions: ['boot', 'recommend', 'summary', 'delivery', 'sales']
+    version: 13,
+    actions: ['boot', 'recommend', 'search', 'summary', 'delivery', 'sales']
   });
 }
 

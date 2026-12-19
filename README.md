@@ -34,7 +34,7 @@ https://kkosang12-hub.github.io/ymbike-ops/#/sale?brand=<브랜드>&model=<모�
 | --- | --- | --- |
 | 상담 | `#/home` (옛 `#/f/finder`, `#/f/recommend` 도 같은 화면) | 손님 키(85~205cm)·예산·장르(여러 개) → 시트 실재고 추천 |
 | 피팅 | `#/f/fit` | 사이즈·정밀 피팅 계산기 (안장 높이·프레임·핸들바 낙차) — 상담 홈에서는 빠졌습니다 |
-| 재고 | `#/f/inventory` | 카테고리별 모델·보유 대수, 1층/복층/2층조립/4층박스 합계 (바로 열림) |
+| 재고 | `#/f/inventory` | **상단 검색창(모델명·브랜드·카테고리·색상/사이즈·v61)** → 일치 카드(총 재고·층별 수량·가격·바로 판매등록) · 카테고리별 모델·보유 대수, 1층/복층/2층조립/4층박스 합계 (바로 열림) |
 | 판매 내역 | `#/f/sales` | `자전거판매 현황표` 최신순 · 요약(전체 건수·결제총액·최근 거래·미수 잔금) · 검색·상태 필터 · 상세 시트 — **토큰 없이 바로 열림** (전화번호는 서버가 비워 내려줌) |
 | 도구 | `#/tab/tools` | 정밀 피팅 · 공기압 · 정비 매뉴얼 · 자가점검 · 비교 · 출고 인증 · 구동계 · 브랜드 · 호환성 · 날씨 · 예약 · 점검 알림 |
 | 설정 | `#/f/setup` | 연결 상태(부팅·공임표 갱신·추천 방식), OPS 열기, 글씨 크기·재고 표시, 앱 설치·초기화 |
@@ -42,6 +42,12 @@ https://kkosang12-hub.github.io/ymbike-ops/#/sale?brand=<브랜드>&model=<모�
 **데스크톱 사이드바 (≥900px, 2026-12-18 추가)** — 왼쪽 고정 레일(236px, 흰 바탕 · 활성 항목 틸 `#55CBCD`)에 `상담·추천 · 피팅 · 매장 재고 · 판매 내역 · 도구 · 설정` 과 하단 시트 연결 상태를 둡니다. 모바일에서는 레일을 숨기고 기존 ☰ 드로어(판매상담 그룹 맨 위 `판매 내역`)와 하단 탭 5개로 이동합니다. 사이드바가 생기면서 상담 홈의 2단 배치는 `≥1180px`에서만 켜집니다.
 
 **UI 디테일 개편 (v59~v60 · 2026-12-19)** — OPS v50과 같은 기준으로, 본문 상단의 영문 아이브로우·큰 제목·긴 부제·초록 안내 띠를 없애고 **현재 화면 제목을 상단 헤더(`.topbar`) 왼쪽 한 줄**로 끌어올렸습니다. 데스크톱에서는 왼쪽 사이드바에 이미 브랜드가 있어 상단 헤더의 `YMBike / 유명바이크 · 판매상담` 로고·문구는 숨기고(모바일은 작은 로고 마크만), 오른쪽 `시트 연결`·`설치` 버튼과 같은 줄에 제목을 둡니다. 넓은 화면의 좌우 여백을 없애기 위해 `--max` 제한을 풀고 상담 홈(2단 상담·결과), 피팅(입력·결과 2단), 매장 재고(요약·카테고리 2단), 설정(카드 2~3열), 판매 내역(2~3열), 도구(3열)를 화면 폭에 맞춰 배치합니다. 기능·시트 연동·라우트·보안은 그대로입니다.
+
+**카드·그리드 정렬 개편 + 매장 재고 검색 (v61 · 2026-12-19)** —
+- **상담·추천 홈 윗선**: `추천 자전거 · 조건에 맞는 N대 중 M대 · 키/장르` 헤더(`.res-head`)를 결과 목록 밖으로 빼 넓은 화면(≥1180px)에서는 두 칼럼 전체 위 한 줄(그리드 1행), 좁은 화면에서는 필터 카드 아래 한 줄에 둡니다. 왼쪽 `01 손님 키` 카드 상단과 오른쪽 첫 카드 상단이 같은 높이에서 시작합니다. (`#findBar`는 `updateFindResultBox()`가 결과와 함께 갱신)
+- **같은 행 카드 높이·버튼 줄 일자**: `.bike-card`를 `display:flex; flex-direction:column; height:100%`로, 재고 위치 박스 + 액션 버튼 줄을 `.bc-foot`으로 묶어 `margin-top:auto` 바닥 고정 — 사양이 1줄이든 2줄이든 같은 행의 카드 높이와 `총 N대`·`바로 판매등록` 줄이 일자로 맞습니다.
+- **매장 재고 윗선·균일 그리드**: 데스크톱(≥1000px)에서 `카테고리` 섹션 제목을 감춰(타일 자체가 카테고리명) 왼쪽 `보유 대수 / 모델 수` 카드 상단과 오른쪽 첫 카테고리 타일 상단을 맞추고, 카테고리 타일은 `2열` 그리드로 바꿔 10개 카테고리가 2×5로 빈 칸 없이 채워집니다. 하단 `시트 갱신` 띠는 두 칼럼 전체 폭(`grid-column:1 / -1`) 그대로입니다.
+- **매장 재고 검색창(`#invQ`)**: 페이지 상단에 검색창을 추가했습니다 — 입력하면 180ms 디바운스 후 서버 `action=search`(v13)를 불러, 모델명·브랜드·카테고리·색상·사이즈에 맞는 보유 행을 카드(`.bike-card` — 카테고리/사이즈/색상 태그 · 변속/브레이크/프레임/권장 키 · `총 N대 · 층별 수량` · 가격 · `바로 판매등록` · `복사`)로 보여 줍니다. 검색 중에는 요약·카테고리 칸 대신 결과 카드가 보이고(2열 ≥760px · 3열 ≥1500px), 검색어를 지우면 요약 화면으로 돌아갑니다. 30개씩 `더 보기`(offset) · 빈 결과·오류 안내 있음. 전체 재고 목록은 내려받지 않습니다.
 
 
 **판매 내역 화면 (v58 · 토큰 게이트 제거)** — 2026-12-18 `YMBike 판매상담`에서 토큰 입력 게이트·`토큰 변경` 버튼·설정 화면의 판매 내역 토큰 카드를 모두 없앴습니다. `#/f/sales`를 누르면 토큰 없이 바로 `action=sales`를 불러옵니다. 목록은 최신순(계약일 내림차순 · 같은 날은 시트 아래 행이 먼저) 30건씩 `더 보기`, 행을 누르면 고객·모델·금액·내용·진행 메모·비고가 담긴 상세 시트가 열립니다. **고객 전화번호는 서버(v12)가 `phone: ""`로 비워 내려주므로 표시하지 않고, 상세 시트에 “상세 연락처는 YMBike OPS에서 확인” 안내만 둡니다.**
@@ -55,7 +61,7 @@ https://kkosang12-hub.github.io/ymbike-ops/#/sale?brand=<브랜드>&model=<모�
 - **그래도 내보내지 않는 것**: 손님 이름·연락처(앱접수·고객등록·출고등록 시트는 계속 비공개), `재고관리표 ver2`의 내부 열(공급가·비고·MY·SKU·위치확인), 전체 재고 목록. 추천 응답은 모델·브랜드·카테고리·사이즈·색상·판매가·권장키·스펙·위치별 수량뿐입니다.
 - **판매 내역(`action=sales`)은 v12부터 토큰 없이 공개** — 앱에서 토큰 입력·토큰 변경·설정의 토큰 카드를 없앴습니다. 공개 웹에서 열리는 만큼 서버가 고객 전화번호(`phone`)를 항상 빈 문자열로 내려보내고, 내용·메모·비고 글에 섞인 전화번호도 `maskPhones_()`로 `010-****-****`처럼 가립니다(날짜·상태·브랜드·모델·결제총액·입금·잔액·메모·비고·고객명만 포함). 상세 연락처는 YMBike OPS에서 확인합니다. 스크립트 속성 `STAFF_TOKEN`(YMBike OPS와 같은 값)은 스크립트에만 있고 공개 저장소에는 자리표시자만 둡니다.
 
-## 서버 (Google Apps Script v12)
+## 서버 (Google Apps Script v13)
 
 시트: **유명바이크 판매상담 DB** (`1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY`) — 판매상담 앱 전용 시트
 
@@ -74,6 +80,7 @@ https://kkosang12-hub.github.io/ymbike-ops/#/sale?brand=<브랜드>&model=<모�
 | --- | --- |
 | `?action=boot` | 공임표 행 + 갱신시각만 (약 800B, `CacheService` 30분) |
 | `?action=recommend&cat=&genre=&height=&inseam=&posture=&bMin=&bMax=&brake=&material=&limit=&token=` | 총재고(1층+복층+2층조립+4층박스) > 0 차량만, 최대 `limit`(기본 15·최대 30)대. `staff`·`count`·`total`(조건에 맞는 전체 수) 포함. `cat`은 장르 다중 선택(쉼표 구분, 예 `로드,하이브리드`) — 고른 카테고리 중 어느 하나에 속하면 후보, `genre`는 프레임·안장 계산 기준 장르 |
+| `?action=search&q=스팅거&limit=30&offset=0` | **v13** · 매장 재고 검색 — `재고관리표 ver2`(총재고>0)에서 모델명·브랜드·카테고리·색상·사이즈로 검색(띄어쓰기 무시·여러 단어 AND) · `recommend`와 같은 카드 필드 + `locations`·`stockNote` · 모델명/브랜드 일치 우선 정렬 · 최대 30개씩 `offset` 페이징 · `total`(검색에 맞는 전체 행) · `CacheService` 120초 · 빈 검색어는 빈 목록 |
 | `?action=summary` | 카테고리별 모델 수·보유 대수, 위치별 합계 (v9부터 토큰 없이 열림) |
 | `?action=delivery&code=YM-…` | 출고 코드 1건 (고객명·연락처 제외) |
 | `?action=sales&fresh=1` | **v12** · `자전거판매 현황표` 판매 내역 최신순 `items[]` — `date, dateText, due, dueText, doneAt, status, statusRaw, brand, model, content, memo, name, phone, total, paid, balance, note`. **토큰 없이 공개** · `phone`은 항상 `""` · 내용·메모·비고의 전화번호는 마스킹, `CacheService` 60초 · `fresh=1` 즉시 새로 읽기 (약 60KB · 캐시 1.3초 / 새로 읽기 2.6초) |
@@ -95,16 +102,23 @@ v9부터는 항상 포함: `locations { f1, loft, f2, box4, total }`, `stockNote
 - recommend(토큰 없이): `VLLU 솔리더스 → locations {f1:1, loft:1}, stockNote "총 2대 (1층 1 · 복층 1)"` 처럼 위치별 수량 정상
 - 라이브 앱 `#/home`: 로드+하이브리드+MTB 선택 → `조건에 맞는 51대 중 15대` · 시트 응답을 끊으면 **대체 없이 “매장 재고 시트에 연결하지 못했습니다 / 다시 시도”** 만 표시
 
-## 배포 상태 (2026-12-18 22:45)
+## 배포 상태 (2026-12-19 11:20)
 
 | 항목 | 값 |
 | --- | --- |
-| 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=60` · 서비스워커 캐시 `ymbike-v61` |
-| Apps Script | 프로젝트 `YMBike 고객앱` (`18U9iiXITwovwzOSCMHzcCeTyqvJhriimorq7jLLbD7GB_p7re3j54K1t`) · 배포 **버전 17 (2026-12-18 22:44)** · 실행 01026007046a@gmail.com · 액세스 모든 사용자 |
+| 앱 | `kkosang12-hub/ymbike-app` `main` · 자산 `?v=61` · 서비스워커 캐시 `ymbike-v62` |
+| Apps Script | 프로젝트 `YMBike 고객앱` (`18U9iiXITwovwzOSCMHzcCeTyqvJhriimorq7jLLbD7GB_p7re3j54K1t`) · 배포 **버전 18 (2026-12-19 11:19)** · 실행 01026007046a@gmail.com · 액세스 모든 사용자 |
 | 웹 앱 URL | `https://script.google.com/macros/s/AKfycbzaNAA1a_LJQ2zs5M56MmvE3Lk0VaxtQEBvepOXpcIOsb1HyPKs8yuA25xkGVJw8HRQOQ/exec` (`config.js`의 `sheetApiUrl`, 그대로 — 주소 바꾸지 않았습니다) |
 | 재고 원본 | `유명바이크 2026 업무일지_V3.0_이전백업` `1hCmwv6QSTEP6OQeyYXBnT0encOOr36WBHTpW4Ywy15w` > `재고관리표 ver2` (YMBike OPS와 같은 탭 · 읽기 전용) · `자전거판매 현황표` (v12 판매 내역 · 읽기 전용) |
 | 보조 시트 | `유명바이크 판매상담 DB` `1XqUEpOAzmDmSNxXLCQAYPKvqQhmZt_S0H6wplU736uY` — 공임표(현재 없음 → 앱 내장 공임표)·출고인증·출고등록·앱접수·고객등록, 예비 재고 `판매용 재고`(공백 무시) |
-| 코드판 | `sheet/ymbike_sheet_sync.gs` (v12) |
+| 코드판 | `sheet/ymbike_sheet_sync.gs` (v13) |
+
+### 매장 재고 검색 확인 (2026-12-19 11:19 · 서버 v13 · 배포 18)
+
+- `action=boot` → `version: 13` · 공임표 0행(탭 없음 → 앱 내장 공임표)
+- `action=search&q=스팅거` → `total: 4` — 삼천리 스팅거 100D MTB 26 블랙 445,000원 `총 1대 (2층조립 1)` · 스팅거 SE MTB 26 블랙 무광 375,000원 `총 2대 (4층박스 2)` · 스팅거 SF 주니어 24 · 스팅거SF 주니어 22 (모두 `locations`·`stockNote` 포함)
+- `action=search&q=MTB&limit=30` → `total: 158, count: 30` (offset으로 다음 30개)
+- `action=search&q=블랙 26` → `total: 11` (색상+사이즈 AND 검색)
 
 ### 판매 내역 확인 (2026-12-18 22:45 · 서버 v12 · 배포 17)
 
@@ -130,7 +144,7 @@ manifest.json     PWA 매니페스트 (바로가기: 판매 상담 · 매장 재
 sw.js             오프라인 캐시
 assets/           앱 아이콘 — 다크 네이비 + 라임 'YM' (icon-192/512 · maskable · apple-touch · favicon)
 tools/generate_icons.py   아이콘 다시 만들기 (cd tools && python3 generate_icons.py)
-sheet/ymbike_sheet_sync.gs   Apps Script v12 (시트에 붙이는 코드)
+sheet/ymbike_sheet_sync.gs   Apps Script v13 (시트에 붙이는 코드)
 ```
 
 ## 디자인 시스템 v3 — 파스텔 5색 · 용도별 폰트 · 글씨 크기 (2026-12-17)

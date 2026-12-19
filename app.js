@@ -144,6 +144,7 @@
     ruler: '<path d="M3.6 14.4l10.8-10.8 6 6-10.8 10.8z"/><path d="M7.2 10.8l2 2M10.2 7.8l2 2M13.2 4.8l2 2"/>',
     tool: '<rect x="3.6" y="5.2" width="16.8" height="15" rx="2.6"/><path d="M8 3.2v4M16 3.2v4M3.6 10.2h16.8"/><path d="M9.2 14.6l1.9 1.9 3.6-3.6"/>',
     stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
     sales: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'
   };
   function ic(name, size) {
@@ -1262,9 +1263,21 @@
     }, 120);
   }
 
+  /* v61: '조건에 맞는 N대 중 M대' 줄은 결과 목록 안이 아니라 상단 헤더(res-head)에 둡니다.
+     넓은 화면에서 헤더가 두 칼럼 전체 위 한 줄로 빠져, 왼쪽 필터 카드와 오른쪽 첫 카드의 윗선이 맞습니다. */
+  function findBarHTML() {
+    if (FIND.loading || FIND.error || !FIND.items.length) return "";
+    return '<span class="rb-l">조건에 맞는 <b>' + FIND.total + "</b>대 중 " + FIND.items.length + "대</span>";
+  }
+
   function updateFindResultBox() {
     const out = $("#findResults");
     if (out) out.innerHTML = findResultsHTML();
+    const bar = $("#findBar");
+    if (bar) {
+      bar.innerHTML = findBarHTML();
+      bar.hidden = !bar.innerHTML;
+    }
     const cmp = $("#findCmp");
     if (cmp) cmp.innerHTML = findCmpBarHTML();
   }
@@ -1323,6 +1336,9 @@
       }).join("") + "</div>";
     }
 
+    /* v61: 위치 박스 + 버튼 줄을 한 묶음(.bc-foot)으로 묶어 카드 바닥에 고정 —
+       같은 행의 카드 높이와 버튼 줄이 일자로 맞습니다. */
+    h += '<div class="bc-foot">';
     h += stockFlat
       ? '<div class="bc-loc has">' + ic("box") + "<b>" + esc(stockFlat) + "</b></div>"
       : '<div class="bc-loc">' + ic("box") + "<span>매장 보유</span></div>";
@@ -1331,7 +1347,7 @@
       '<a class="btn bc-sale" href="' + esc(opsSaleHref(it)) + '" target="_blank" rel="noopener">' + ic("cart") + "바로 판매등록</a>" +
       '<button class="btn btn-ghostline" type="button" data-act="find-cmp" data-i="' + idx + '" aria-label="비교함에 담기">' + ic("compare") + '<span>비교</span></button>' +
       '<button class="btn btn-ghostline" type="button" data-act="find-copy" data-i="' + idx + '" aria-label="스펙 복사">' + ic("copy") + '<span>복사</span></button>' +
-      "</div></article>";
+      "</div></div></article>";
     return h;
   }
 
@@ -1380,7 +1396,6 @@
         "</div>";
     }
     let h = "";
-    h += '<div class="res-bar"><span class="rb-l">조건에 맞는 <b>' + FIND.total + "</b>대 중 " + FIND.items.length + "대</span></div>";
     if (staffOn() && !FIND.staff) {
       h += '<div class="note warn mt8">' + ic("alert") + '<div>시트가 <b>위치별 재고 수량</b>을 보내지 않았습니다. 잠시 후 다시 시도하세요.</div></div>';
     }
@@ -1533,10 +1548,14 @@
 
     h += "</div>"; /* /.cx-card */
 
-    /* 결과 */
-    h += '<div class="res-sec"><div class="res-head">' +
+    /* 결과 — v61: 헤더(추천 자전거 · 조건에 맞는 N대 · 키/장르)를 결과 목록 밖으로 빼
+       넓은 화면에서는 두 칼럼 전체 위 한 줄, 좁은 화면에서는 필터 카드 아래 한 줄로 놓습니다. */
+    const fb = findBarHTML();
+    h += '<div class="res-head">' +
       '<div class="res-h"><h2>추천 자전거</h2></div>' +
+      '<div class="res-bar" id="findBar"' + (fb ? "" : " hidden") + ">" + fb + "</div>" +
       '<span class="res-sub" id="findSub">키 ' + RC.height + "cm · " + esc(genreLabel()) + "</span></div>" +
+      '<div class="res-sec">' +
       '<div id="findResults">' + findResultsHTML() + "</div>" +
       '<div id="findCmp">' + findCmpBarHTML() + "</div></div>";
 
@@ -3753,6 +3772,145 @@
 
   const CAT_GENRE = { "로드": "road", "MTB": "mtb", "하이브리드": "hybrid", "여성용": "hybrid", "픽시": "hybrid", "접이식": "folding", "아동용": "kids", "주니어": "kids", "전기자전거": "ebike" };
 
+  /* v61: 매장 재고 검색 — 서버 action=search(v13)로 검색어에 맞는 보유 행만 받아
+     recommend 와 같은 카드(총 재고·층별 수량·가격·바로 판매등록)로 보여 줍니다.
+     전체 재고 목록은 앱에 내려오지 않습니다. */
+  const INVQ = { q: "", items: [], total: 0, loading: false, err: "", seq: 0, timer: 0, doneQ: "" };
+
+  function invSearchHTML() {
+    return '<div class="inv-search">' + ic("search") +
+      '<input id="invQ" type="search" inputmode="search" placeholder="모델명 · 브랜드 · 카테고리 · 색상/사이즈 검색" autocomplete="off" value="' + esc(INVQ.q) + '" aria-label="매장 재고 검색" />' +
+      '<button class="inv-clear" id="invQClear" type="button" data-act="inv-q-clear" aria-label="검색어 지우기" hidden>' + ic("x") + "</button></div>";
+  }
+
+  function invResultsHTML() {
+    const q = String(INVQ.q || "").trim();
+    if (!q) return "";
+    let h = '<div class="inv-res-head"><span class="irh-l">‘<b>' + esc(q) + '</b>’ 검색 결과' +
+      ((INVQ.loading && !INVQ.items.length) ? '' : ' <b>' + INVQ.total + '</b>개') + '</span>' +
+      (INVQ.loading ? '<span class="irh-r">검색 중…</span>' : '') + "</div>";
+    if (INVQ.err) {
+      return h + '<div class="note warn">' + ic("alert") + "<div>" + esc(INVQ.err) + '</div></div>' +
+        '<button class="btn btn-dark btn-block mt10" type="button" data-act="inv-q-retry">' + ic("download") + "다시 검색</button>";
+    }
+    if (!INVQ.items.length) {
+      if (INVQ.loading) {
+        return h + '<div class="card"><div class="flex center gap10"><span class="spin"></span><div><b>매장 재고를 찾고 있습니다…</b></div></div></div>';
+      }
+      return h + '<div class="note">' + ic("alert") + "<div><b>‘" + esc(q) + "’에 맞는 보유 모델이 없습니다.</b> 모델명·브랜드·카테고리·색상/사이즈로 다시 검색해 보세요.</div></div>";
+    }
+    h += '<div class="bike-list inv-results">' + INVQ.items.map(invCardHTML).join("") + "</div>";
+    if (INVQ.total > INVQ.items.length) {
+      h += '<button class="btn btn-light btn-block mt8" type="button" data-act="inv-q-more">더 보기 · ' +
+        Math.min(INVQ.items.length + 30, INVQ.total) + "개까지 표시</button>";
+    }
+    return h;
+  }
+
+  /* 매장 재고 검색 결과 카드 — recommend 카드와 같은 모양(.bike-card)에
+     카테고리·사이즈·색상 태그와 층별 재고·바로 판매등록·복사 버튼 */
+  function invCardHTML(it, idx) {
+    const brand = it.brand || "유명바이크";
+    const name = nameClean(brand, it.model || "");
+    const stock = stockLine(it);
+    const stockFlat = stock ? stock.replace(/\s*\(/, " · ").replace(/\)$/, "") : "";
+    const tags = [];
+    if (it.category) tags.push('<span class="tg hit">' + esc(it.category) + "</span>");
+    if (it.size) tags.push('<span class="tg">사이즈 ' + esc(it.size) + "</span>");
+    if (it.color) tags.push('<span class="tg">' + esc(it.color) + "</span>");
+    if (it.weight) tags.push('<span class="tg">' + esc(/kg/i.test(it.weight) ? it.weight : it.weight + " kg") + "</span>");
+
+    let h = '<article class="bike-card">';
+    h += '<div class="bc-top"><span class="bc-brand">' + esc(brand) + "</span>" +
+      '<div class="bc-price">' + (it.price
+        ? "<b>" + it.price.toLocaleString("ko-KR") + "</b><i>원</i>"
+        : '<b class="ask">매장 문의</b>') + "</div></div>";
+    h += '<h3 class="bc-name">' + esc(name) + "</h3>";
+    if (tags.length) h += '<div class="bc-tags">' + tags.join("") + "</div>";
+
+    const specs = [];
+    if (it.drive) specs.push(["변속", it.drive]);
+    if (it.brake) specs.push(["브레이크", it.brake]);
+    if (it.frame) specs.push(["프레임", it.frame]);
+    if (it.recommendedHeight) specs.push(["권장 키", it.recommendedHeight]);
+    if (specs.length) {
+      h += '<div class="bc-specs">' + specs.slice(0, 4).map(function (s) {
+        return '<div class="sp"><span>' + esc(s[0]) + "</span><b>" + esc(s[1]) + "</b></div>";
+      }).join("") + "</div>";
+    }
+
+    h += '<div class="bc-foot">';
+    h += stockFlat
+      ? '<div class="bc-loc has">' + ic("box") + "<b>" + esc(stockFlat) + "</b></div>"
+      : '<div class="bc-loc">' + ic("box") + "<span>매장 보유</span></div>";
+    h += '<div class="bc-acts two">' +
+      '<a class="btn bc-sale" href="' + esc(opsSaleHref(it)) + '" target="_blank" rel="noopener">' + ic("cart") + "바로 판매등록</a>" +
+      '<button class="btn btn-ghostline" type="button" data-act="inv-copy" data-i="' + idx + '" aria-label="스펙 복사">' + ic("copy") + '<span>복사</span></button>' +
+      "</div></div></article>";
+    return h;
+  }
+
+  function paintInvSearch() {
+    const searching = !!String(INVQ.q || "").trim();
+    const box = $("#invResultsWrap");
+    if (box) {
+      box.hidden = !searching;
+      box.innerHTML = searching ? invResultsHTML() : "";
+    }
+    const ov = $("#invOverview");
+    if (ov) ov.hidden = searching;
+    const clear = $("#invQClear");
+    if (clear) clear.hidden = !searching;
+  }
+
+  function runInvSearch(more) {
+    const q = String(INVQ.q || "").trim();
+    if (!q) {
+      INVQ.items = []; INVQ.total = 0; INVQ.loading = false; INVQ.err = ""; INVQ.doneQ = "";
+      INVQ.seq += 1;
+      clearTimeout(INVQ.timer);
+      paintInvSearch();
+      return;
+    }
+    if (!SHOP_API) return;
+    clearTimeout(INVQ.timer);
+    if (!more) { INVQ.items = []; INVQ.total = 0; }
+    INVQ.loading = true;
+    INVQ.err = "";
+    INVQ.seq += 1;
+    const seq = INVQ.seq;
+    const offset = more ? INVQ.items.length : 0;
+    paintInvSearch();
+    let ctl = null, timer = 0;
+    const opts = { method: "GET", cache: "no-store" };
+    try {
+      ctl = new AbortController();
+      opts.signal = ctl.signal;
+      timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 7000);
+    } catch (e) {}
+    const url = apiUrl("action=search&q=" + encodeURIComponent(q) + "&limit=30&offset=" + offset + "&t=" + Date.now());
+    fetch(url, opts)
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        clearTimeout(timer);
+        if (seq !== INVQ.seq) return;
+        if (!d || !d.ok || !Array.isArray(d.items)) throw new Error("bad_response");
+        INVQ.items = more ? INVQ.items.concat(d.items) : d.items;
+        INVQ.total = Number(d.total) || d.items.length;
+        INVQ.loading = false;
+        INVQ.err = "";
+        INVQ.doneQ = q;
+        paintInvSearch();
+      })
+      .catch(function () {
+        clearTimeout(timer);
+        if (seq !== INVQ.seq) return;
+        INVQ.loading = false;
+        INVQ.err = "매장 재고 검색에 연결하지 못했습니다. 잠시 후 다시 시도하세요.";
+        paintInvSearch();
+      });
+  }
+
   function pageInventory() {
     pageHead("매장 재고", "", "consult");
     let h = "";
@@ -3760,18 +3918,24 @@
       h += '<div class="note warn">' + ic("alert") + "<div><b>매장 시트 주소가 없습니다.</b> config.js의 sheetApiUrl을 확인하세요.</div></div>";
       return h;
     }
+    const searching = !!String(INVQ.q || "").trim();
+    h += invSearchHTML();
+    h += '<div class="inv-results-wrap" id="invResultsWrap"' + (searching ? "" : " hidden") + ">" + (searching ? invResultsHTML() : "") + "</div>";
+
     const d = INV.data;
     if (!d) {
+      h += '<div id="invOverview"' + (searching ? " hidden" : "") + '">';
       if (!INV.err) {
         h += '<div class="card"><div class="flex center gap10"><span class="spin"></span><div><b>매장 재고를 불러오고 있습니다…</b></div></div></div>';
       } else {
         h += '<div class="note warn">' + ic("alert") + "<div>" + esc(INV.err) + "</div></div>" +
           '<button class="btn btn-dark btn-block mt10" type="button" data-act="inv-reload">' + ic("download") + "다시 불러오기</button>";
       }
+      h += "</div>";
       return h;
     }
 
-    h += '<div class="inv-wrap">';
+    h += '<div class="inv-wrap" id="invOverview"' + (searching ? " hidden" : "") + ">";
     h += '<div class="inv-stats"><div class="stat-grid">' +
       '<div class="stat lime"><div class="k">보유 대수</div><div class="v">' + (d.units || 0) + '<small>대</small></div><div class="x">총재고 &gt; 0</div></div>' +
       '<div class="stat"><div class="k">모델 수</div><div class="v">' + (d.models || 0) + '<small>종</small></div><div class="x">색상·사이즈 제외</div></div>' +
@@ -3786,7 +3950,7 @@
 
     const cats = (d.cats || []).filter(function (c) { return c.units > 0; });
     h += '<div class="section inv-cats"><div class="section-head"><h2>카테고리</h2></div>' +
-      '<div class="list">' + cats.map(function (c) {
+      '<div class="list" aria-label="카테고리별 보유 대수">' + cats.map(function (c) {
         const g = CAT_GENRE[c.cat] || "all";
         return '<a class="item clickable" href="#/f/finder?genre=' + g + '">' +
           '<div class="main"><strong>' + esc(c.cat) + "</strong><span>모델 " + c.models + "종 · " + c.units + "대</span></div>" +
@@ -4334,6 +4498,23 @@
       return;
     }
     if (act === "inv-reload") { e.preventDefault(); INV.at = 0; loadInvSummary(true); render(); return; }
+    if (act === "inv-q-clear") {
+      e.preventDefault();
+      INVQ.q = ""; INVQ.items = []; INVQ.total = 0; INVQ.loading = false; INVQ.err = ""; INVQ.doneQ = "";
+      INVQ.seq += 1;
+      clearTimeout(INVQ.timer);
+      const inp = $("#invQ");
+      if (inp) { inp.value = ""; inp.focus(); }
+      paintInvSearch();
+      return;
+    }
+    if (act === "inv-q-more") { e.preventDefault(); if (!INVQ.loading) runInvSearch(true); return; }
+    if (act === "inv-q-retry") { e.preventDefault(); runInvSearch(false); return; }
+    if (act === "inv-copy") {
+      e.preventDefault();
+      copyText(specText(INVQ.items[Number(el.getAttribute("data-i"))] || {}), "스펙을 복사했습니다.");
+      return;
+    }
 
     /* --- 판매 내역 (자전거판매 현황표 · 토큰 없이 바로 열림) --- */
     if (act === "sales-reload") {
@@ -4504,7 +4685,28 @@
   }
 
   function bindTab() { bindCommon(); }
-  function bindInventory() { bindCommon(); loadInvSummary(false); }
+  function bindInventory() {
+    bindCommon();
+    loadInvSummary(false);
+    const q = $("#invQ");
+    if (q) {
+      q.addEventListener("input", function () {
+        INVQ.q = q.value || "";
+        clearTimeout(INVQ.timer);
+        const cur = String(INVQ.q || "").trim();
+        if (!cur) { runInvSearch(false); return; }
+        /* 입력하는 동안 잠깐 기다렸다가 서버 검색 (연속 입력은 seq로 무시) */
+        INVQ.timer = setTimeout(function () { runInvSearch(false); }, 180);
+      });
+      q.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); clearTimeout(INVQ.timer); runInvSearch(false); }
+        else if (e.key === "Escape") { q.value = ""; INVQ.q = ""; clearTimeout(INVQ.timer); runInvSearch(false); }
+      });
+    }
+    paintInvSearch();
+    const curQ = String(INVQ.q || "").trim();
+    if (curQ && INVQ.doneQ !== curQ && !INVQ.loading) runInvSearch(false);
+  }
   function bindWeather() { bindCommon(); }
   function bindCheck() { bindCommon(); }
   function bindManual() {
