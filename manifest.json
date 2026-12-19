@@ -17,19 +17,19 @@
   ],
   "icons": [
     {
-      "src": "assets/icon-192.png?v=59",
+      "src": "assets/icon-192.png?v=60",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "assets/icon-512.png?v=59",
+      "src": "assets/icon-512.png?v=60",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "assets/icon-maskable-512.png?v=59",
+      "src": "assets/icon-maskable-512.png?v=60",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -41,7 +41,7 @@
       "url": "./#/home",
       "icons": [
         {
-          "src": "assets/icon-192.png?v=59",
+          "src": "assets/icon-192.png?v=60",
           "sizes": "192x192"
         }
       ]
@@ -51,7 +51,7 @@
       "url": "./#/f/inventory",
       "icons": [
         {
-          "src": "assets/icon-192.png?v=59",
+          "src": "assets/icon-192.png?v=60",
           "sizes": "192x192"
         }
       ]
@@ -61,7 +61,7 @@
       "url": "./#/f/sales",
       "icons": [
         {
-          "src": "assets/icon-192.png?v=59",
+          "src": "assets/icon-192.png?v=60",
           "sizes": "192x192"
         }
       ]
@@ -71,7 +71,7 @@
       "url": "./#/f/fit",
       "icons": [
         {
-          "src": "assets/icon-192.png?v=59",
+          "src": "assets/icon-192.png?v=60",
           "sizes": "192x192"
         }
       ]
@@ -81,7 +81,7 @@
       "url": "./#/f/setup",
       "icons": [
         {
-          "src": "assets/icon-192.png?v=59",
+          "src": "assets/icon-192.png?v=60",
           "sizes": "192x192"
         }
       ]
