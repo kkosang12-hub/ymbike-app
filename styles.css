@@ -84,11 +84,14 @@ ul,ol{margin:0; padding:0; list-style:none}
 
 .shell{max-width:var(--max); margin:0 auto; padding-bottom:calc(var(--tab-h) + env(safe-area-inset-bottom) + 16px)}
 
-/* ---------- 상단 바 — 화이트 단색 ---------- */
+/* ---------- 상단 바 — 화이트 단색 · 왼쪽 페이지 제목 한 줄 ----------
+   v59: OPS v50과 같은 기준. 브랜드는 왼쪽 사이드바(데스크톱)·모바일 로고 마크만 두고,
+   본문에 있던 아이브로우·큰 제목·부제는 상단 바 제목으로 끌어올렸습니다. */
 .topbar{
   position:sticky; top:0; z-index:40;
-  display:flex; align-items:center; justify-content:space-between; gap:10px;
-  padding:calc(11px + env(safe-area-inset-top)) 16px 11px;
+  display:flex; align-items:center; gap:8px;
+  min-height:50px;
+  padding:calc(8px + env(safe-area-inset-top)) 16px 8px;
   background:var(--card);
   color:var(--ink);
   border-bottom:1px solid var(--line);
@@ -98,22 +101,31 @@ ul,ol{margin:0; padding:0; list-style:none}
   content:""; position:absolute; left:0; right:0; bottom:-1px; height:2px;
   background:var(--teal); pointer-events:none;
 }
-.brand{display:flex; align-items:center; gap:10px; min-width:0; flex:1}
-.brand-mark{
-  width:34px; height:34px; border-radius:11px; flex:none; object-fit:cover;
-  background:transparent;
+.top-back{
+  width:34px; height:34px; flex:none; border-radius:11px;
+  border:1px solid var(--line); background:#fff; color:var(--ink);
+  display:grid; place-items:center; cursor:pointer;
+  transition:transform .08s ease, background .15s ease, border-color .15s ease;
 }
-.brand-text{display:flex; flex-direction:column; min-width:0}
-.brand-text strong{
-  font-size:calc(16.5px * var(--fs,1)); font-weight:800; letter-spacing:-.035em; line-height:1.1; color:var(--ink);
+.top-back[hidden]{display:none}
+.top-back svg{width:18px; height:18px; stroke-width:2}
+.top-back:active{transform:scale(.95)}
+.top-back:hover{background:var(--sand); border-color:rgba(85,203,205,.7)}
+.topbar-title{display:flex; align-items:center; gap:8px; min-width:0; flex:1}
+.topbar-mark{
+  width:30px; height:30px; flex:none; border-radius:10px; overflow:hidden;
+  display:block; background:transparent;
 }
-.brand-text small{
-  font-size:calc(10.5px * var(--fs,1)); font-weight:650; color:var(--muted);
-  letter-spacing:.06em; margin-top:2px;
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+.topbar-mark img{width:30px; height:30px; object-fit:cover; display:block}
+.page-title{
+  margin:0; min-width:0;
+  font-family:var(--font-head);
+  font-size:calc(18px * var(--fs,1)); font-weight:800; letter-spacing:-.035em; line-height:1.2;
+  color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
+.topbar.has-back .topbar-mark{display:none}
 .menu-btn{
-  width:38px; height:38px; flex:none; border-radius:12px;
+  width:36px; height:36px; flex:none; border-radius:11px;
   border:1px solid var(--line); background:#fff;
   color:var(--ink); display:grid; place-items:center; cursor:pointer;
   transition:transform .08s ease, background .15s ease, border-color .15s ease;
@@ -159,32 +171,24 @@ ul,ol{margin:0; padding:0; list-style:none}
 .ghost-btn:active{transform:scale(.97)}
 .ghost-btn:hover{background:#B7EAE4; border-color:var(--teal)}
 
-/* 좁은 화면(390px) — ☰ · 로고 · 시트 칩 · 설치가 한 줄에 들어가도록 설치 버튼은 아이콘만 */
+/* 좁은 화면(390px) — ☰ · 로고 · 페이지 제목 · 시트 칩 · 설치가 한 줄에 들어가도록 설치 버튼은 아이콘만 */
 @media (max-width:440px){
   .topbar{gap:8px; padding-left:12px; padding-right:12px}
-  .brand{gap:8px}
+  .topbar-mark{width:28px; height:28px; border-radius:9px}
+  .topbar-mark img{width:28px; height:28px}
+  .page-title{font-size:calc(17px * var(--fs,1))}
   .ghost-btn{width:34px; padding:0; justify-content:center}
   .ghost-btn span{display:none}
   .sync-chip{padding:0 8px; gap:4px}
 }
 @media (max-width:360px){
-  .brand-text small{display:none}
+  .topbar-mark{display:none}
   .sync-chip{padding:0 7px}
 }
 
 /* ---------- 화면 ---------- */
-.view{padding:20px 16px 28px; animation:rise .26s cubic-bezier(.22,.7,.2,1)}
+.view{padding:16px 16px 24px; animation:rise .26s cubic-bezier(.22,.7,.2,1)}
 @keyframes rise{from{opacity:0; transform:translateY(8px)} to{opacity:1; transform:none}}
-.page-head{display:flex; align-items:center; gap:12px; margin-bottom:16px}
-.back-btn{
-  width:38px; height:38px; border-radius:14px; border:1px solid var(--line); background:var(--card);
-  display:grid; place-items:center; cursor:pointer; flex:none; color:var(--ink);
-  box-shadow:var(--shadow);
-}
-.back-btn svg{width:18px; height:18px; stroke-width:2}
-.back-btn:active{transform:scale(.95)}
-.page-head h1{font-size:calc(21px * var(--fs,1)); font-weight:800; letter-spacing:-.035em}
-.page-head .sub{font-size:calc(12px * var(--fs,1)); color:var(--muted); margin-top:2px; letter-spacing:-.005em}
 .eyebrow{
   display:block;
   font-size:calc(10px * var(--fs,1)); font-weight:800; letter-spacing:.16em; text-transform:uppercase;
@@ -219,15 +223,15 @@ ul,ol{margin:0; padding:0; list-style:none}
 .btn-ghostline:hover{border-color:rgba(31,41,55,.2); background:var(--carton)}
 
 /* ---------- 카드/섹션 ---------- */
-.section{margin-top:26px}
+.section{margin-top:20px}
 .section-head{display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:12px; padding:0 2px}
 .section-head h2{font-size:calc(16.5px * var(--fs,1)); font-weight:800; letter-spacing:-.03em}
 .section-head .more{font-size:calc(12px * var(--fs,1)); font-weight:750; color:var(--muted); letter-spacing:-.005em}
 .card{
   background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
-  box-shadow:var(--shadow); padding:18px;
+  box-shadow:var(--shadow); padding:16px;
 }
-.card + .card{margin-top:12px}
+.card + .card{margin-top:10px}
 .card-tight{padding:14px}
 .card-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px}
 .card-title{display:flex; align-items:center; gap:9px; font-size:calc(14.5px * var(--fs,1)); font-weight:800; letter-spacing:-.025em}
@@ -241,15 +245,15 @@ ul,ol{margin:0; padding:0; list-style:none}
 .grid-2{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px}
 .grid-3{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px}
 .tile{
-  position:relative; display:flex; flex-direction:column; gap:10px;
-  background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px 15px;
-  box-shadow:var(--shadow); cursor:pointer; min-height:118px;
+  position:relative; display:flex; flex-direction:column; gap:8px;
+  background:var(--card); border:1px solid var(--line); border-radius:18px; padding:14px 14px;
+  box-shadow:var(--shadow); cursor:pointer; min-height:104px;
   transition:transform .1s ease, border-color .15s ease, box-shadow .15s ease;
 }
 .tile:active{transform:scale(.985)}
 .tile:hover{border-color:rgba(31,41,55,.16); box-shadow:var(--shadow-lg)}
 .tile .ico{
-  width:36px; height:36px; border-radius:12px; display:grid; place-items:center;
+  width:34px; height:34px; border-radius:11px; display:grid; place-items:center;
   background:var(--mint); color:#1E293B; border:1px solid rgba(31,41,55,.08);
 }
 .tile .ico svg{width:18px; height:18px; stroke-width:1.8}
@@ -544,39 +548,14 @@ table.cmp td b{font-weight:800}
 body.drawer-open{overflow:hidden}
 
 /* ============================================================
-   상담 홈 — 헤더 · 실재고 필 · 바이크 컨피규레이터
+   상담 홈 — 실재고 필 · 바이크 컨피규레이터
    ============================================================ */
-.cx-head{padding:2px 2px 0}
-.cx-head .eyebrow{color:var(--muted-2)}
-.cx-head h1{
-  margin-top:7px; font-size:calc(27px * var(--fs,1)); font-weight:850; letter-spacing:-.045em; line-height:1.12;
-  color:var(--ink);
-}
-.cx-sub{margin-top:8px; font-size:calc(12.5px * var(--fs,1)); line-height:1.5; color:var(--muted); max-width:32em; letter-spacing:-.005em}
-
-.sc-status{
-  display:flex; align-items:center; gap:9px; margin-top:16px; margin-bottom:12px;
-  padding:10px 14px; border-radius:14px;
-  background:var(--mint); color:var(--ink); border:1px solid rgba(85,203,205,.5);
-  font-size:calc(11.5px * var(--fs,1)); font-weight:750; letter-spacing:-.005em;
-  box-shadow:0 14px 28px -26px rgba(30,41,59,.45);
-}
-.sc-status .ss-dot{
-  width:7px; height:7px; border-radius:50%; background:var(--teal); flex:none;
-  box-shadow:0 0 0 3px rgba(85,203,205,.32);
-  animation:pulse 2.4s ease-in-out infinite;
-}
-@keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(85,203,205,.32)} 50%{box-shadow:0 0 0 6px rgba(85,203,205,.08)}}
-.sc-status .ss-t{flex:1; color:var(--ink); font-weight:800}
-.sc-status .ss-r{font-size:calc(11px * var(--fs,1)); color:var(--ink-2); font-weight:700}
-.sc-status .ss-r a{color:var(--ink); text-decoration:underline; font-weight:800}
-
 .cx-card{
-  background:var(--card); border:1px solid var(--line); border-radius:26px;
+  background:var(--card); border:1px solid var(--line); border-radius:22px;
   box-shadow:var(--shadow-lg); overflow:hidden;
 }
-.cx-step{padding:18px 18px 20px; border-top:1px solid var(--line-2)}
-.cx-step:first-child{border-top:0; padding-top:20px}
+.cx-step{padding:16px 16px 17px; border-top:1px solid var(--line-2)}
+.cx-step:first-child{border-top:0; padding-top:18px}
 .cx-rowhead{display:flex; align-items:center; gap:9px; margin-bottom:12px}
 .cx-no{
   font-size:calc(10px * var(--fs,1)); font-weight:850; letter-spacing:.1em; color:var(--muted-2);
@@ -602,7 +581,7 @@ body.drawer-open{overflow:hidden}
   letter-spacing:.02em;
 }
 .cx-select{
-  margin-top:14px; height:48px; border-radius:14px; background:var(--bg); border:1px solid var(--line);
+  margin-top:12px; height:46px; border-radius:13px; background:var(--bg); border:1px solid var(--line);
   font-size:calc(14.5px * var(--fs,1)); font-weight:800; letter-spacing:-.02em; font-variant-numeric:tabular-nums;
   color:var(--ink);
 }
@@ -647,26 +626,24 @@ body.drawer-open{overflow:hidden}
 .cx-genres .chip svg{width:15px; height:15px; color:var(--muted-2); stroke-width:1.75}
 .cx-genres .chip.active{background:var(--teal); color:#1E293B; border-color:var(--teal)}
 .cx-genres .chip.active svg{color:#1E293B}
-.cx-note{margin-top:11px; font-size:calc(11px * var(--fs,1)); color:var(--muted-2); letter-spacing:-.005em; line-height:1.5}
 
 /* ---------- 결과 헤더 ---------- */
-.res-sec{margin-top:26px}
-.res-head{display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:12px; padding:0 2px}
-.res-h .eyebrow{font-size:calc(9.5px * var(--fs,1)); letter-spacing:.18em; color:var(--muted-2)}
-.res-h h2{font-size:calc(19px * var(--fs,1)); font-weight:850; letter-spacing:-.04em; margin-top:5px}
+.res-sec{margin-top:18px}
+.res-head{display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:8px; padding:0 2px}
+.res-h h2{font-size:calc(19px * var(--fs,1)); font-weight:850; letter-spacing:-.04em}
 .res-sub{font-size:calc(11px * var(--fs,1)); font-weight:750; color:var(--muted); text-align:right; letter-spacing:-.005em; font-variant-numeric:tabular-nums; padding-bottom:3px}
 
-.res-bar{display:flex; align-items:baseline; gap:6px; margin-bottom:10px; padding:0 2px}
+.res-bar{display:flex; align-items:baseline; gap:6px; margin-bottom:8px; padding:0 2px}
 .res-bar .rb-l{font-size:calc(11.5px * var(--fs,1)); font-weight:700; color:var(--muted); letter-spacing:-.005em}
 .res-bar .rb-l b{font-size:calc(14px * var(--fs,1)); font-weight:850; color:var(--ink); font-variant-numeric:tabular-nums; letter-spacing:-.03em}
 .res-bar .rb-r{margin-left:auto; font-size:calc(10.5px * var(--fs,1)); font-weight:750; color:var(--muted-2); letter-spacing:.02em}
 
 /* ---------- 프로 사이클링 제품 카드 ---------- */
-.bike-list{display:flex; flex-direction:column; gap:12px}
+.bike-list{display:flex; flex-direction:column; gap:10px}
 .bike-card{
   position:relative;
-  background:var(--card); border:1px solid var(--line); border-radius:22px;
-  padding:17px 17px 15px; box-shadow:var(--shadow);
+  background:var(--card); border:1px solid var(--line); border-radius:20px;
+  padding:15px 15px 13px; box-shadow:var(--shadow);
   transition:border-color .16s ease, box-shadow .16s ease;
 }
 .bike-card:hover{border-color:rgba(31,41,55,.16); box-shadow:var(--shadow-lg)}
@@ -739,7 +716,7 @@ body.drawer-open{overflow:hidden}
 .bc-acts .btn-ghostline span{display:block}
 
 /* ---------- 바로가기 (홈 하단) ---------- */
-.quick-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:24px}
+.quick-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:18px}
 .quick{
   position:relative; display:flex; flex-direction:column; gap:10px;
   background:var(--card); border:1px solid var(--line); border-radius:18px;
@@ -1041,10 +1018,54 @@ body.drawer-open{overflow:hidden}
 .chk-item input:checked + span{color:var(--muted-2); text-decoration:line-through}
 
 /* ============================================================
+   화면별 레이아웃 (v59) — 넓은 화면에서 좌우 여백을 채우는 2단 배치
+   ============================================================ */
+.fit-layout{display:grid; gap:10px}
+.fit-layout > .card{margin:0}
+.fit-layout #fitOut > .card.mt12{margin-top:0}
+
+@media (min-width:1000px){
+  .fit-layout{grid-template-columns:minmax(0,430px) minmax(0,1fr); gap:18px; align-items:start}
+  .fit-layout #fitOut > .card.mt12{margin-top:0}
+  .fit-layout #fitOut > .acc-wrap{margin-top:10px}
+  .fit-layout .fit-ev{margin-top:0}
+}
+
+/* 매장 재고 — 왼쪽 요약·위치, 오른쪽 카테고리 */
+@media (min-width:1000px){
+  .inv-wrap{display:grid; grid-template-columns:minmax(0,360px) minmax(0,1fr); gap:14px 18px; align-items:start}
+  .inv-stats{grid-column:1; grid-row:1}
+  .inv-places{grid-column:1; grid-row:2; margin-top:0}
+  .inv-cats{grid-column:2; grid-row:1 / span 2; margin-top:0}
+  .inv-note{grid-column:1 / -1; grid-row:3; margin-top:0}
+  .inv-stats .stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .inv-cats .list{display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:10px}
+}
+
+/* 설정 — 카드 2열(넓으면 3열) */
+@media (min-width:1000px){
+  .setup-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:start}
+  .setup-grid .card{margin-top:0}
+}
+@media (min-width:1600px){
+  .setup-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+/* 도구 — 넓은 화면에서는 6개씩 */
+@media (min-width:1680px){
+  .tools-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+
+/* ---------- 600px 이하 보정 ---------- */
+@media (max-width:560px){
+  .inv-cats .list{gap:8px}
+}
+
+/* ============================================================
    반응형
    ============================================================ */
 @media (min-width:640px){
-  .view{padding:26px 28px 34px}
+  .view{padding:20px 24px 28px}
   .grid-2{grid-template-columns:repeat(3,minmax(0,1fr))}
   .grid-3{grid-template-columns:repeat(4,minmax(0,1fr))}
   .quick-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -1057,7 +1078,6 @@ body.drawer-open{overflow:hidden}
   .store-line{flex-direction:column; align-items:flex-start; gap:0}
   .store-acts{width:auto; grid-template-columns:repeat(3,auto)}
   .rm-km b{font-size:calc(62px * var(--fs,1))}
-  .cx-head h1{font-size:calc(32px * var(--fs,1))}
   .cx-big > span{font-size:calc(64px * var(--fs,1))}
   .res-h h2{font-size:calc(21px * var(--fs,1))}
   .bc-name{font-size:calc(20px * var(--fs,1))}
@@ -1069,34 +1089,40 @@ body.drawer-open{overflow:hidden}
   .cx-step{border-top:1px solid var(--line-2)}
   .cx-step:first-child{grid-column:1 / -1; border-top:0}
   .cx-step:nth-child(2){border-right:1px solid var(--line-2)}
-  .cx-step:nth-child(2),.cx-step:nth-child(3){padding-top:18px}
-  .bike-list{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
+  .cx-step:nth-child(2),.cx-step:nth-child(3){padding-top:16px}
+  .bike-list{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px}
   .bc-sale{font-size:calc(12.5px * var(--fs,1))}
 }
 
-/* 넓은 화면 — 2026-12-18: 왼쪽 고정 사이드바(236px)가 생겨 2단 상담 배치는 1180px 이상에서만 */
+/* 넓은 화면 — 2026-12-18: 왼쪽 고정 사이드바(236px) · 2026-12-19 v59: 남는 좌우 여백 없이 화면을 채웁니다 */
 @media (min-width:900px){
-  :root{--max:1080px}
-  .view{padding:26px 32px 34px}
+  :root{--max:none}
+  .topbar{padding:calc(8px + env(safe-area-inset-top)) 32px 8px}
+  .topbar-mark{display:none}
+  .page-title{font-size:calc(19px * var(--fs,1))}
+  .view{padding:20px 32px 28px}
 }
 @media (min-width:1180px){
-  .cx-body{display:grid; grid-template-columns:minmax(0,430px) minmax(0,1fr); gap:26px; align-items:start}
+  .cx-body{display:grid; grid-template-columns:minmax(0,430px) minmax(0,1fr); gap:22px; align-items:start}
   .cx-body > .cx-card{display:block}
-  .cx-body .cx-step{border-top:1px solid var(--line-2); border-right:0; padding:16px 18px 17px}
+  .cx-body .cx-step{border-top:1px solid var(--line-2); border-right:0; padding:15px 18px 16px}
   .cx-body .cx-step:first-child{border-top:0}
   .cx-body .cx-big > span{font-size:calc(52px * var(--fs,1))}
   .cx-body .cx-select{height:46px}
-  .res-sec{margin-top:2px}
+  .res-sec{margin-top:0}
   .bike-list{grid-template-columns:minmax(0,1fr)}
 }
+/* 넓은 결과 영역(약 900px 이상)에서는 카드 2열로 */
+@media (min-width:1650px){
+  .bike-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 
-/* 창이 충분히 높을 때만 컨피규레이터를 붙박이로 */
-@media (min-width:1180px) and (min-height:880px){
-  .cx-body > .cx-card{position:sticky; top:78px}
+/* 창이 충분히 높을 때만 컨피규레이터를 붙박이로 (상단 바 50px + 여유) */
+@media (min-width:1180px) and (min-height:860px){
+  .cx-body > .cx-card{position:sticky; top:66px}
 }
 
 @media (max-width:400px){
-  .cx-head h1{font-size:calc(25px * var(--fs,1))}
   .cx-big > span{font-size:calc(48px * var(--fs,1))}
   .cx-seg{grid-template-columns:repeat(3,minmax(0,1fr))}
   .cx-seg .chip{font-size:calc(11px * var(--fs,1)); padding:0 4px}
@@ -1121,12 +1147,12 @@ body.drawer-open{overflow:hidden}
    · 영문 라벨 → Inter
    ============================================================ */
 .brand-text strong, .drawer-brand strong, .hero h1, .hero-home h1,
-.page-head h1, .cx-head h1, .section-head h2, .res-h h2, .sheet-panel h2,
+.section-head h2, .res-h h2, .sheet-panel h2,
 .card-title, .cx-rowhead b, .step-head b, .sc-step-head b, .bc-name, .find-name,
 .gcard-name, .store-name, .fs-top b, .drawer-group h2, .chk-head, .rm-sub {
   font-family:var(--font-head);
 }
-.eyebrow, .bc-brand, .brandline, .res-h .eyebrow {
+.eyebrow, .bc-brand, .brandline {
   font-family:var(--font-en);
 }
 .tnum, .stat .v, .stat .x, .cx-big > span, .cx-big i, .cx-scale, .cx-select, .cx-hint, .cx-now,
@@ -1159,7 +1185,7 @@ body.drawer-open{overflow:hidden}
 .fs-quick .seg { gap:3px; padding:3px; border-radius:12px; }
 .fs-quick .seg button { height:30px; font-size:calc(11.5px * var(--fs,1)); border-radius:9px; }
 .fs-seg button { font-family:var(--font); }
-.res-bar .rb-r { white-space:nowrap; }
+.res-bar .rb-l { white-space:normal; }
 .res-bar { flex-wrap:wrap; row-gap:2px; }
 .fs-seg button.active { background:var(--teal); color:#1E293B; box-shadow:0 4px 10px -6px rgba(85,203,205,.9); }
 
@@ -1293,5 +1319,8 @@ body.drawer-open{overflow:hidden}
 
 @media (min-width:1180px){
   .sales-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (min-width:1650px){
+  .sales-list{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 .sales-stats .stat .x{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}

@@ -1267,12 +1267,6 @@
     if (out) out.innerHTML = findResultsHTML();
     const cmp = $("#findCmp");
     if (cmp) cmp.innerHTML = findCmpBarHTML();
-    const cnt = $("#resCount");
-    if (cnt) cnt.textContent = FIND.items.length ? FIND.items.length + "대" : "";
-    const sr = $(".sc-status .ss-r");
-    if (sr && staffOn()) {
-      sr.textContent = FIND.staff ? "위치별 수량 표시" : (FIND.source ? "매장 시트 재고" : "매장 시트 확인 중");
-    }
   }
 
   function specText(it) {
@@ -1362,8 +1356,7 @@
 
   function findResultsHTML() {
     if (FIND.loading) {
-      return '<div class="card"><div class="flex center gap10"><span class="spin"></span><div><b>매장 실재고를 확인하고 있습니다…</b>' +
-        '<div class="tiny muted">조건에 맞는 자전거를 최대 ' + (RC.limit || 15) + "대 보여드립니다</div></div></div></div>";
+      return '<div class="card"><div class="flex center gap10"><span class="spin"></span><div><b>매장 실재고를 확인하고 있습니다…</b></div></div></div>';
     }
     if (FIND.error) {
       return '<div class="card find-error">' +
@@ -1387,10 +1380,7 @@
         "</div>";
     }
     let h = "";
-    const more = FIND.total > FIND.items.length;
-    h += '<div class="res-bar"><span class="rb-l">조건에 맞는 <b>' + FIND.total + "</b>대 중 " + FIND.items.length + "대" +
-      (more ? " · 위에서부터 우선순위" : "") + "</span>" +
-      '<span class="rb-r">' + (FIND.staff ? "위치별 수량 표시" : "매장 시트 재고") + "</span></div>";
+    h += '<div class="res-bar"><span class="rb-l">조건에 맞는 <b>' + FIND.total + "</b>대 중 " + FIND.items.length + "대</span></div>";
     if (staffOn() && !FIND.staff) {
       h += '<div class="note warn mt8">' + ic("alert") + '<div>시트가 <b>위치별 재고 수량</b>을 보내지 않았습니다. 잠시 후 다시 시도하세요.</div></div>';
     }
@@ -1493,23 +1483,11 @@
   function pageRecommend() {
     seedFinderFromProfile();
     prefillFinderFromQS();
-    const purpose = findPurpose();
     const ids = genreIds();
-    const multi = ids.indexOf("all") < 0 && ids.length > 1;
-
-    /* 헤더 — 브랜드 아이브로우 + 큰 제목 */
-    let h = '<div class="cx-head">' +
-      '<span class="eyebrow">Sales consult · YMBike</span>' +
-      '<h1>매장 판매 상담</h1>' +
-      '<p class="cx-sub">손님 키 · 예산 · 장르, 세 가지만 넣으면 매장 실재고에서 바로 찾습니다</p>' +
-      "</div>";
-
-    /* 실재고 연결 상태 — 살아 있는 시트 상태 필 */
-    h += '<div class="sc-status"><span class="ss-dot"></span><span class="ss-t">매장 실재고에서 찾습니다</span>' +
-      '<span class="ss-r">' + (FIND.staff ? "위치별 수량 표시" : "매장 시트 재고") + "</span></div>";
+    pageHead("매장 판매 상담", "", "consult");
 
     /* 바이크 컨피규레이터 — 3단계를 한 장의 카드에 */
-    h += '<div class="cx-body">';
+    let h = '<div class="cx-body">';
     h += '<div class="cx-card">';
 
     /* 1) 손님 키 — 큰 수치 + 슬라이더 + 드롭다운이 서로 맞춰 움직입니다 */
@@ -1551,16 +1529,13 @@
         const on = ids.indexOf(x.id) >= 0;
         return '<button class="chip g' + (on ? " active" : "") + '" type="button" data-fp="' + x.id + '" aria-pressed="' + (on ? "true" : "false") + '">' +
           ic(GENRE_ICON[x.id] || "bike") + "<span>" + esc(x.label) + "</span></button>";
-      }).join("") + "</div>" +
-      '<div class="cx-note">' + (multi
-        ? "여러 장르를 함께 고를 수 있습니다 · 고른 장르를 모두 보여줍니다"
-        : esc(purpose.hint)) + "</div></div>";
+      }).join("") + "</div></div>";
 
     h += "</div>"; /* /.cx-card */
 
     /* 결과 */
     h += '<div class="res-sec"><div class="res-head">' +
-      '<div class="res-h"><span class="eyebrow">Matched in store</span><h2>추천 자전거</h2></div>' +
+      '<div class="res-h"><h2>추천 자전거</h2></div>' +
       '<span class="res-sub" id="findSub">키 ' + RC.height + "cm · " + esc(genreLabel()) + "</span></div>" +
       '<div id="findResults">' + findResultsHTML() + "</div>" +
       '<div id="findCmp">' + findCmpBarHTML() + "</div></div>";
@@ -2535,20 +2510,20 @@
 
     h += '<a class="btn btn-lime btn-block mt12" href="' + esc(fitFinderHref(c)) + '">' + ic("route") + "이 피팅으로 매장 보유 자전거 추천받기</a>";
     h += '<button class="btn btn-light btn-block mt8" type="button" data-act="fit-save">' + ic("check") + "내 차고 자전거에 저장</button>";
-    h += '<div class="note mt12">' + ic("ruler") + "<div>같은 키라도 다리 길이·유연성에 따라 달라집니다. 계산값은 <b>출발점</b>이고, 최종 사이즈는 매장 실측 피팅에서 확인하세요.</div></div>";
     return h;
   }
 
   function pageFit() {
     const postHit = FIT_POSTURES.filter(function (x) { return x.id === FIT.posture; })[0] || FIT_POSTURES[1];
-    let h = pageHead("사이즈 · 정밀 피팅 계산기", "장르·자세별 안장 높이 · 프레임 · 핸들바 낙차", "fit");
-    h += '<div class="card">';
+    pageHead("피팅", "", "consult");
+    let h = '<div class="fit-layout">';
+    h += '<div class="card fit-form">';
     h += '<div class="field"><span class="field-label">키<span class="val" id="fhVal">' + FIT.h + "cm</span></span>" +
       '<input id="fhRange" type="range" min="140" max="210" step="1" value="' + FIT.h + '" aria-label="키">' +
       '<div class="tiny muted flex between mt4"><span>140cm</span><span>210cm</span></div></div>';
     h += '<div class="field"><label for="fInseam">인심 <span class="thin muted">(다리 안쪽 길이 · 선택)</span></label>' +
       '<input id="fInseam" type="number" min="50" max="130" step="0.5" inputmode="decimal" placeholder="모르면 비워두세요 (키로 추정)" value="' + esc(FIT.inseam) + '">' +
-      '<div class="tiny muted mt4">측정: 벽에 등을 대고 책을 다리 사이에 끼워 가랑이에 맞닿게 한 뒤, 바닥~책 윗면까지(cm).</div>' +
+      '<div class="tiny muted mt4">측정: 벽에 기대어 책을 다리 사이에 끼우고 바닥~책 윗면(cm)</div>' +
       '<div class="tiny muted mt4" id="fInseamHint">' + esc(fitInseamHintText()) + "</div></div>";
     h += '<div class="field"><span class="field-label">자전거 장르</span><div class="chips" id="fDiscChips">' +
       FIT_DISCIPLINES.map(function (t) {
@@ -2560,6 +2535,7 @@
       }).join("") + "</div>" +
       '<div class="tiny muted mt8" id="fPostHint">' + esc(postHit.label + " — " + postHit.hint) + "</div></div></div>";
     h += '<div id="fitOut">' + fitResultHTML() + "</div>";
+    h += "</div>";
     return h;
   }
 
@@ -3017,8 +2993,8 @@
     const calc = pressureCalc();
     const pmeta = PRESSURE_META[P.type] || PRESSURE_META.road;
 
-    let h = '<div class="page-head"><div><h1>공기압 · 점검</h1><div class="sub">내 자전거 기준으로 한눈에</div></div></div>';
-    h += profileChipHTML();
+    pageHead("공기압 · 점검", "", "consult");
+    let h = profileChipHTML();
 
     // 다음 점검 요약 (D-day)
     h += '<div class="card"><div class="flex between center"><div class="card-title" style="margin:0"><span class="dot"></span>다음 점검</div>' +
@@ -3057,7 +3033,8 @@
     const phone = STORE_CFG.phone;
     const tel = phone ? String(phone).replace(/[^0-9+]/g, "") : "";
     const hasMap = !!(addr || (STORE_CFG.lat != null && STORE_CFG.lng != null));
-    let h = '<div class="page-head"><div><h1>매장 · 문의</h1><div class="sub">공임표 · 위치 · 바로 문의</div></div></div>';
+    pageHead("매장 · 문의", "", "consult");
+    let h = "";
 
     // 매장 안내 — 전화·문자·지도·문의를 한 카드에 모아 중복을 없앴습니다.
     h += '<div class="card"><div class="card-title"><span class="dot"></span>매장 안내</div>' +
@@ -3569,8 +3546,7 @@
 
   /* ---------------- 화면: 내 정보 · 내 자전거 (전용 슬롯) ---------------- */
   function profileHead(title, sub) {
-    return '<div class="page-head"><a class="back-btn" href="#/home" aria-label="홈으로">' + ic("back") + "</a>" +
-      "<div><h1>" + esc(title) + '</h1><div class="sub">' + esc(sub) + "</div></div></div>";
+    return pageHead(title, sub, "profile");
   }
   function profileFormHTML(isProfile) {
     const p = loadProfile();
@@ -3778,7 +3754,8 @@
   const CAT_GENRE = { "로드": "road", "MTB": "mtb", "하이브리드": "hybrid", "여성용": "hybrid", "픽시": "hybrid", "접이식": "folding", "아동용": "kids", "주니어": "kids", "전기자전거": "ebike" };
 
   function pageInventory() {
-    let h = pageHead("매장 재고 현황", "재고관리표 ver2 · 실시간", "inventory");
+    pageHead("매장 재고", "", "consult");
+    let h = "";
     if (!SHOP_API) {
       h += '<div class="note warn">' + ic("alert") + "<div><b>매장 시트 주소가 없습니다.</b> config.js의 sheetApiUrl을 확인하세요.</div></div>";
       return h;
@@ -3786,7 +3763,7 @@
     const d = INV.data;
     if (!d) {
       if (!INV.err) {
-        h += '<div class="card"><div class="flex center gap10"><span class="spin"></span><div><b>매장 재고를 불러오고 있습니다…</b><div class="tiny muted">시트의 재고관리표 ver2 기준</div></div></div></div>';
+        h += '<div class="card"><div class="flex center gap10"><span class="spin"></span><div><b>매장 재고를 불러오고 있습니다…</b></div></div></div>';
       } else {
         h += '<div class="note warn">' + ic("alert") + "<div>" + esc(INV.err) + "</div></div>" +
           '<button class="btn btn-dark btn-block mt10" type="button" data-act="inv-reload">' + ic("download") + "다시 불러오기</button>";
@@ -3794,21 +3771,21 @@
       return h;
     }
 
-    h += '<div class="stat-grid">' +
+    h += '<div class="inv-wrap">';
+    h += '<div class="inv-stats"><div class="stat-grid">' +
       '<div class="stat lime"><div class="k">보유 대수</div><div class="v">' + (d.units || 0) + '<small>대</small></div><div class="x">총재고 &gt; 0</div></div>' +
       '<div class="stat"><div class="k">모델 수</div><div class="v">' + (d.models || 0) + '<small>종</small></div><div class="x">색상·사이즈 제외</div></div>' +
-      "</div>";
+      "</div></div>";
 
     const bp = d.byPlace || {};
-    h += '<div class="card mt10"><div class="card-title"><span class="dot"></span>위치별 보유</div>' +
+    h += '<div class="card inv-places"><div class="card-title"><span class="dot"></span>위치별 보유</div>' +
       '<div class="place-grid mt10">' +
       [["1층", bp.f1], ["복층", bp.loft], ["2층조립", bp.f2], ["4층박스", bp.box4]].map(function (r) {
         return '<div class="place"><i>' + r[0] + "</i><b>" + (r[1] || 0) + "</b></div>";
       }).join("") + "</div></div>";
 
     const cats = (d.cats || []).filter(function (c) { return c.units > 0; });
-    h += '<div class="section" style="margin-top:16px"><div class="section-head"><h2>카테고리</h2>' +
-      '<span class="tiny muted">누르면 그 장르로 상담</span></div>' +
+    h += '<div class="section inv-cats"><div class="section-head"><h2>카테고리</h2></div>' +
       '<div class="list">' + cats.map(function (c) {
         const g = CAT_GENRE[c.cat] || "all";
         return '<a class="item clickable" href="#/f/finder?genre=' + g + '">' +
@@ -3816,7 +3793,8 @@
           '<span class="it-go">' + ic("back") + "</span></a>";
       }).join("") + "</div></div>";
 
-    h += '<div class="note info mt12">' + ic("box") + "<div>시트 갱신 " + esc(d.updated || "-") + " · 판매·입고 후 몇 분 안에 반영됩니다. 숫자는 재고관리표 ver2의 1층+복층+2층조립+4층박스 합계입니다.</div></div>";
+    h += '<div class="note info inv-note">' + ic("box") + "<div>시트 갱신 " + esc(d.updated || "-") + " · 판매·입고 후 몇 분 안에 반영</div></div>";
+    h += "</div>";
     return h;
   }
 
@@ -4019,14 +3997,15 @@
   }
 
   function pageSales() {
-    let h = pageHead("판매 내역", "자전거판매 현황표 · 최신순", "sales");
+    pageHead("판매 내역", "", "consult");
+    let h = "";
     if (!SHOP_API) {
       h += '<div class="note warn">' + ic("alert") + "<div><b>매장 시트 주소가 없습니다.</b> config.js의 sheetApiUrl을 확인하세요.</div></div>";
       return h;
     }
     if (!SALES.data) {
       if (SALES.loading || !SALES.err) {
-        h += '<div class="card"><div class="flex center gap10"><span class="spin"></span><div><b>판매 내역을 불러오고 있습니다…</b><div class="tiny muted">자전거판매 현황표 · 최신순</div></div></div></div>';
+        h += '<div class="card"><div class="flex center gap10"><span class="spin"></span><div><b>판매 내역을 불러오고 있습니다…</b></div></div></div>';
       } else {
         h += '<div class="note warn">' + ic("alert") + "<div>" + esc(SALES.err) + "</div></div>" +
           '<button class="btn btn-dark btn-block mt10" type="button" data-act="sales-reload">' + ic("download") + "다시 불러오기</button>";
@@ -4049,7 +4028,7 @@
         '<button class="btn btn-light btn-sm" type="button" data-act="sales-reload">' + (SALES.loading ? "불러오는 중…" : ic("download") + "새로고침") + '</button>' +
       "</div></div>";
     h += '<div class="sales-list" id="salesList"></div><div class="sales-more-wrap" id="salesMore"></div>';
-    h += '<div class="note info mt12">' + ic("box") + "<div>자전거판매 현황표 · 시트 갱신 " + esc(SALES.updated || "-") + " · <b>최신순</b>으로 표시합니다. OPS 판매등록에서 저장한 판매는 <b>새로고침</b>을 누르면 바로 보입니다.</div></div>";
+    h += '<div class="note info mt12">' + ic("box") + "<div>시트 갱신 " + esc(SALES.updated || "-") + " · <b>최신순</b> · OPS에서 저장한 판매는 <b>새로고침</b> 후에 보입니다.</div></div>";
     return h;
   }
 
@@ -4085,8 +4064,8 @@
       { href: "#/f/booking", icon: "tool", t: "점검 · 수리 예약", s: "증상 골라 접수" },
       { href: "#/f/check", icon: "bell", t: "점검 알림", s: "내 자전거 소모품 주기" }
     ];
-    let h = '<div class="page-head"><div><h1>도구</h1><div class="sub">피팅 · 정비 · 자료</div></div></div>';
-    h += '<div class="grid-2">' + tools.map(function (t) {
+    pageHead("도구", "", "consult");
+    let h = '<div class="grid-2 tools-grid">' + tools.map(function (t) {
       return '<a class="tile" href="' + t.href + '"><span class="ico">' + ic(t.icon) + "</span>" +
         "<strong>" + esc(t.t) + "</strong><span>" + esc(t.s) + "</span></a>";
     }).join("") + "</div>";
@@ -4117,7 +4096,8 @@
   }
 
   function pageSetup() {
-    let h = pageHead("설정", "화면 · 연결 상태", "setup");
+    pageHead("설정", "", "consult");
+    let h = '<div class="setup-grid">';
 
     h += '<div class="card"><div class="card-title"><span class="dot"></span>글씨 크기' +
       '<span class="badge ok" style="margin-left:auto" data-fs-now>' + esc(fontLabel(fontScale())) + "</span></div>" +
@@ -4128,7 +4108,7 @@
 
     h += '<div class="card"><div class="card-title"><span class="dot"></span>재고 표시' +
       '<span class="badge ok" style="margin-left:auto">위치별</span></div>' +
-      '<div class="tiny muted mt6">추천 카드와 매장 재고 현황에 <b>1층 · 복층 · 2층조립 · 4층박스</b> 위치별 수량이 항상 표시됩니다. 따로 켜는 설정은 없습니다.</div>' +
+      '<div class="tiny muted mt6">추천 카드와 매장 재고에 <b>1층 · 복층 · 2층조립 · 4층박스</b> 위치별 수량이 항상 표시됩니다.</div>' +
       "</div>";
 
     h += '<div class="card"><div class="card-title"><span class="dot"></span>매장 시트 연결</div>' +
@@ -4140,7 +4120,7 @@
       '<button class="btn btn-light btn-sm btn-block mt10" type="button" data-act="setup-refresh">' + ic("download") + "연결 다시 확인" + "</button></div>";
 
     h += '<div class="card"><div class="card-title"><span class="dot"></span>YMBike OPS</div>' +
-      '<div class="tiny muted mt6">카드의 <b>바로 판매등록</b>이 여는 직원 업무 앱입니다. 브랜드·모델·사이즈·색·가격이 그대로 넘어갑니다.</div>' +
+      '<div class="tiny muted mt6">카드의 <b>바로 판매등록</b>이 여는 직원 업무 앱 · 브랜드·모델·사이즈·색·가격이 그대로 넘어갑니다.</div>' +
       '<div class="flex gap6 wrap mt10">' +
       '<a class="btn btn-dark btn-sm" href="' + esc(OPS_URL) + '" target="_blank" rel="noopener">' + ic("wallet") + "OPS 열기" + "</a>" +
       '<a class="btn btn-light btn-sm" href="' + esc(OPS_URL + "#/sale") + '" target="_blank" rel="noopener">' + ic("cart") + "판매등록" + "</a>" +
@@ -4153,16 +4133,27 @@
       "</div>" +
       '<div class="tiny muted mt8">초기화하면 상담 조건·내 차고 기록이 이 기기에서 지워집니다. 시트의 기록은 그대로 남습니다.</div></div>';
 
+    h += "</div>";
     h += '<div class="note mt12">' + ic("shield") + "<div><b>판매 내역</b>은 토큰 없이 바로 열리며, 고객 전화번호는 표시하지 않습니다. 상세 연락처는 <b>YMBike OPS</b>에서 확인하세요. 시트의 기록은 YMBike OPS와 같은 판매 현황표에 그대로 남습니다.</div></div>";
     return h;
   }
 
-  /* ---------------- 공통 헤더 ---------------- */
+  /* ---------------- 상단 바 페이지 제목 ----------------
+     OPS v50과 같은 기준 — 본문 머리글(아이브로우·큰 제목·부제)을 그리지 않고,
+     현재 화면 제목을 상단 헤더(.topbar) 왼쪽 한 줄에 표시합니다.
+     key === "consult" 는 상단 메뉴에서 바로 오는 화면이라 뒤로 버튼을 두지 않습니다. */
+  let PAGE_META = { title: "매장 판매 상담", back: false };
   function pageHead(title, sub, key) {
-    if (key === "consult") {
-      return '<div class="page-head"><div><h1>' + esc(title) + '</h1><div class="sub">' + esc(sub) + "</div></div></div>";
-    }
-    return '<div class="page-head"><a class="back-btn" href="#/home" aria-label="뒤로">' + ic("back") + "</a><div><h1>" + esc(title) + '</h1><div class="sub">' + esc(sub) + "</div></div></div>";
+    PAGE_META = { title: String(title || ""), back: key !== "consult" };
+    return "";
+  }
+  function applyPageMeta() {
+    const pt = $("#pageTitle");
+    if (pt) pt.textContent = PAGE_META.title;
+    const tb = $("#topBack");
+    if (tb) tb.hidden = !PAGE_META.back;
+    const bar = document.querySelector(".topbar");
+    if (bar) bar.classList.toggle("has-back", !!PAGE_META.back);
   }
 
   /* ---------------- 라우터 ---------------- */
@@ -4201,6 +4192,7 @@
     const raw = location.hash.replace(/^#\/?/, "");
     const parts = raw.split("/").filter(Boolean);
     let html = "", tabKey = "home", bindFn = null, fkey = "";
+    PAGE_META = { title: "매장 판매 상담", back: false };
 
     // 옛 즐겨찾기·링크(#/f/stock)로 들어와도 전체 재고 대신 자전거 찾기로 보냅니다.
     if (parts[0] === "f" && (parts[1] || "").split("?")[0] === "stock") {
@@ -4237,6 +4229,7 @@
     }
 
     view.innerHTML = html;
+    applyPageMeta();
     view.scrollTop = 0;
     window.scrollTo(0, 0);
     closeDrawer();
