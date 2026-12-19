@@ -1029,6 +1029,7 @@ body.drawer-open{overflow:hidden}
   .fit-layout #fitOut > .card.mt12{margin-top:0}
   .fit-layout #fitOut > .acc-wrap{margin-top:10px}
   .fit-layout .fit-ev{margin-top:0}
+  .fit-layout #fitOut .stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
 /* 매장 재고 — 왼쪽 요약·위치, 오른쪽 카테고리 */
@@ -1049,11 +1050,6 @@ body.drawer-open{overflow:hidden}
 }
 @media (min-width:1600px){
   .setup-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-}
-
-/* 도구 — 넓은 화면에서는 6개씩 */
-@media (min-width:1680px){
-  .tools-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
 }
 
 /* ---------- 600px 이하 보정 ---------- */
